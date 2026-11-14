@@ -1,0 +1,16 @@
+<Project>
+  <!-- Merge bundled dependencies into the single Lidarr.Plugin.AppleMusic.dll that Lidarr loads. -->
+  <Target Name="ILRepacker" AfterTargets="Build" Condition="'@(RepackDependency)' != ''">
+    <ItemGroup>
+      <InputAssemblies Include="$(OutputPath)$(AssemblyName).dll" />
+      <InputAssemblies Include="@(RepackDependency->'$(OutputPath)%(Identity)')" />
+    </ItemGroup>
+    <ILRepack
+        Internalize="true"
+        InputAssemblies="@(InputAssemblies)"
+        TargetKind="Dll"
+        DebugInfo="true"
+        LibraryPath="$(OutputPath);$(MSBuildThisFileDirectory)../../Submodules/Lidarr/_output/net8.0/"
+        OutputFile="$(OutputPath)$(AssemblyName).dll" />
+  </Target>
+</Project>

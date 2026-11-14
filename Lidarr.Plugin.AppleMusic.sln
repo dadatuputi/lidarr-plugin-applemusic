@@ -1,0 +1,61 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{CD2BF648-A82B-4117-BF9F-88EB24DAD531}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AppleMusic", "src\AppleMusic\AppleMusic.csproj", "{388CEB04-CF41-4BEC-8462-0B5B77F1A840}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{EB450BC2-3747-4E9E-8F25-B16A8382DC6E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AppleMusic.Test", "tests\AppleMusic.Test\AppleMusic.Test.csproj", "{F6B2C9E2-F64E-42C1-B251-C23D4E02D2CF}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Lidarr", "Lidarr", "{98359D90-F5A2-4A69-9A92-517EC359FD36}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lidarr.Common", "Submodules\Lidarr\src\NzbDrone.Common\Lidarr.Common.csproj", "{80445EF2-861D-440B-A9B2-E2315A533138}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lidarr.Core", "Submodules\Lidarr\src\NzbDrone.Core\Lidarr.Core.csproj", "{69EFE4F5-661B-4997-9389-5D1826249A2D}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Libraries", "Libraries", "{A60F482F-3B63-48B7-9BAC-BF26F9E8D471}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AppleMusicPlaylist", "Submodules\applemusic-playlist-scraper\src\AppleMusicPlaylist\AppleMusicPlaylist.csproj", "{0E14D468-4240-4625-A1EF-2413534D46E1}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{388CEB04-CF41-4BEC-8462-0B5B77F1A840}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{388CEB04-CF41-4BEC-8462-0B5B77F1A840}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{388CEB04-CF41-4BEC-8462-0B5B77F1A840}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{388CEB04-CF41-4BEC-8462-0B5B77F1A840}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F6B2C9E2-F64E-42C1-B251-C23D4E02D2CF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F6B2C9E2-F64E-42C1-B251-C23D4E02D2CF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F6B2C9E2-F64E-42C1-B251-C23D4E02D2CF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F6B2C9E2-F64E-42C1-B251-C23D4E02D2CF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{80445EF2-861D-440B-A9B2-E2315A533138}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{80445EF2-861D-440B-A9B2-E2315A533138}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{80445EF2-861D-440B-A9B2-E2315A533138}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{80445EF2-861D-440B-A9B2-E2315A533138}.Release|Any CPU.Build.0 = Release|Any CPU
+		{69EFE4F5-661B-4997-9389-5D1826249A2D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{69EFE4F5-661B-4997-9389-5D1826249A2D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{69EFE4F5-661B-4997-9389-5D1826249A2D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{69EFE4F5-661B-4997-9389-5D1826249A2D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0E14D468-4240-4625-A1EF-2413534D46E1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0E14D468-4240-4625-A1EF-2413534D46E1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0E14D468-4240-4625-A1EF-2413534D46E1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0E14D468-4240-4625-A1EF-2413534D46E1}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{388CEB04-CF41-4BEC-8462-0B5B77F1A840} = {CD2BF648-A82B-4117-BF9F-88EB24DAD531}
+		{F6B2C9E2-F64E-42C1-B251-C23D4E02D2CF} = {EB450BC2-3747-4E9E-8F25-B16A8382DC6E}
+		{80445EF2-861D-440B-A9B2-E2315A533138} = {98359D90-F5A2-4A69-9A92-517EC359FD36}
+		{69EFE4F5-661B-4997-9389-5D1826249A2D} = {98359D90-F5A2-4A69-9A92-517EC359FD36}
+		{0E14D468-4240-4625-A1EF-2413534D46E1} = {A60F482F-3B63-48B7-9BAC-BF26F9E8D471}
+	EndGlobalSection
+EndGlobal

@@ -1,0 +1,2 @@
+-p:NuGetAudit=false
+-p:RunAnalyzers=false

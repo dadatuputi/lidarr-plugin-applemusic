@@ -1,0 +1,144 @@
+name: Build
+
+# Builds the plugin against the pinned Lidarr (Submodules/Lidarr), runs unit tests, then loads the
+# plugin into a throwaway Lidarr container and checks it works end to end. Tags v* publish a release
+# that Lidarr's System > Plugins page can install from this repo's URL.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_NOLOGO: true
+  # The Lidarr image to smoke-test in. Keep it on the same version as the Submodules/Lidarr pin.
+  LIDARR_IMAGE: lscr.io/linuxserver/lidarr:3.1.6.5079-ls47
+  MIN_LIDARR_VERSION: 3.1.6.5079
+  # Apple-curated public playlist, also used by the scraper library's canary.
+  TEST_PLAYLIST: https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF#refs/tags/v}"; else v="0.0.${GITHUB_RUN_NUMBER}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ hashFiles('**/*.csproj', '.gitmodules') }}
+          restore-keys: nuget-
+
+      - name: Build
+        run: dotnet build Lidarr.Plugin.AppleMusic.sln -c Release -p:Version=${{ steps.version.outputs.version }}
+
+      - name: Unit tests
+        run: dotnet test Lidarr.Plugin.AppleMusic.sln -c Release --no-build
+
+      - name: Package
+        run: |
+          mkdir -p _artifacts
+          cd _temp/bin/Release/AppleMusic
+          zip ../../../../_artifacts/Lidarr.Plugin.AppleMusic-v${{ steps.version.outputs.version }}.net8.0.zip \
+            Lidarr.Plugin.AppleMusic.dll Lidarr.Plugin.AppleMusic.pdb
+          unzip -l ../../../../_artifacts/*.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin
+          path: _artifacts/*.zip
+
+  smoke-test:
+    # Never touches anyone's real Lidarr: a fresh container on the runner, thrown away after.
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin
+
+      - name: Start Lidarr with the plugin installed
+        run: |
+          mkdir -p config/plugins/dadatuputi/lidarr-plugin-applemusic music
+          unzip -o *.zip -d config/plugins/dadatuputi/lidarr-plugin-applemusic
+          docker run -d --name lidarr -p 8686:8686 -e PUID=$(id -u) -e PGID=$(id -g) -e TZ=Etc/UTC \
+            -v "$PWD/config:/config" -v "$PWD/music:/music" "$LIDARR_IMAGE"
+          for i in $(seq 1 90); do
+            key=$(sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' config/config.xml 2>/dev/null || true)
+            if [ -n "$key" ] && curl -sf -H "X-Api-Key: $key" http://localhost:8686/api/v1/system/status > status.json; then
+              echo "API_KEY=$key" >> "$GITHUB_ENV"; cat status.json; exit 0
+            fi
+            sleep 2
+          done
+          docker logs lidarr | tail -100; exit 1
+
+      - name: Plugin is loaded
+        run: |
+          curl -sf -H "X-Api-Key: $API_KEY" http://localhost:8686/api/v1/system/plugins | tee plugins.json; echo
+          curl -sf -H "X-Api-Key: $API_KEY" http://localhost:8686/api/v1/importlist/schema > schema.json
+          jq -e '.[] | select(.implementation == "AppleMusicPlaylistImportList")' schema.json
+
+      - name: Import list reads a live playlist
+        run: |
+          # The list form requires an existing root folder; this one lives only in the throwaway container.
+          curl -sf -H "X-Api-Key: $API_KEY" -H 'Content-Type: application/json' -X POST http://localhost:8686/api/v1/rootfolder \
+            -d '{"name":"Music","path":"/music","defaultQualityProfileId":1,"defaultMetadataProfileId":1,"defaultMonitorOption":"none","defaultNewItemMonitorOption":"none"}'
+          echo
+          jq --arg url "$TEST_PLAYLIST" '
+            .[] | select(.implementation == "AppleMusicPlaylistImportList")
+            | .name = "Apple Music smoke test"
+            | .enableAutomaticAdd = false
+            | .shouldMonitor = "none"
+            | .shouldSearch = false
+            | .rootFolderPath = "/music"
+            | .qualityProfileId = 1
+            | .metadataProfileId = 1
+            | .fields |= map(if .name == "playlistUrls" then .value = [$url] else . end)
+          ' schema.json > list.json
+          code=$(curl -s -o test.json -w '%{http_code}' -H "X-Api-Key: $API_KEY" -H 'Content-Type: application/json' \
+            -X POST http://localhost:8686/api/v1/importlist/test -d @list.json)
+          cat test.json; echo; echo "HTTP $code"
+          test "$code" -lt 300
+
+      - name: Lidarr log
+        if: always()
+        run: docker logs lidarr 2>&1 | grep -iE 'plugin|apple|error|exception' | tail -80 || true
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, smoke-test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Lidarr reads "Minimum Lidarr Version" from the release body and needs a *.net8.0.zip asset
+          # on a release that targets main.
+          gh release create "$GITHUB_REF_NAME" *.zip --repo "$GITHUB_REPOSITORY" --target main \
+            --title "$GITHUB_REF_NAME" \
+            --notes "Minimum Lidarr Version: ${MIN_LIDARR_VERSION}"
