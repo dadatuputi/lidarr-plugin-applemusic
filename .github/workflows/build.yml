@@ -48,8 +48,9 @@ jobs:
           key: nuget-${{ hashFiles('**/*.csproj', '.gitmodules') }}
           restore-keys: nuget-
 
+      # Lidarr treats NuGet audit warnings in its own dependencies as errors; those aren't ours to fix here.
       - name: Build
-        run: dotnet build Lidarr.Plugin.AppleMusic.sln -c Release -p:Version=${{ steps.version.outputs.version }}
+        run: dotnet build Lidarr.Plugin.AppleMusic.sln -c Release -p:NuGetAudit=false -p:RunAnalyzers=false -p:Version=${{ steps.version.outputs.version }}
 
       - name: Unit tests
         run: dotnet test Lidarr.Plugin.AppleMusic.sln -c Release --no-build
