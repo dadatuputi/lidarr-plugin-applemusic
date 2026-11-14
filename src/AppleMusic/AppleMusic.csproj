@@ -6,7 +6,7 @@
     <RootNamespace>Lidarr.Plugin.AppleMusic</RootNamespace>
     <AssemblyName>Lidarr.Plugin.AppleMusic</AssemblyName>
     <Version Condition="'$(Version)'==''">0.1.0</Version>
-    <AssemblyVersion>$(Version)</AssemblyVersion>
+    <AssemblyVersion Condition="'$(AssemblyVersion)'==''">$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
     <InformationalVersion>$(Version)</InformationalVersion>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>

@@ -48,9 +48,16 @@ jobs:
           key: nuget-${{ hashFiles('**/*.csproj', '.gitmodules') }}
           restore-keys: nuget-
 
-      # Lidarr treats NuGet audit warnings in its own dependencies as errors; those aren't ours to fix here.
+      # NuGetAudit/RunAnalyzers: Lidarr treats audit warnings in its own dependencies as errors; not ours to fix.
+      # AssemblyVersion: Lidarr's projects default to 10.0.0.*, and a host running 3.1.x refuses a plugin
+      # compiled against a newer Lidarr.Core. Stamp them with the oldest Lidarr we support. (Global, so it
+      # also sets the plugin's AssemblyVersion; the plugin's own version is InformationalVersion.)
       - name: Build
-        run: dotnet build Lidarr.Plugin.AppleMusic.sln -c Release -p:NuGetAudit=false -p:RunAnalyzers=false -p:Version=${{ steps.version.outputs.version }}
+        run: >-
+          dotnet build Lidarr.Plugin.AppleMusic.sln -c Release
+          -p:NuGetAudit=false -p:RunAnalyzers=false
+          -p:AssemblyVersion=${{ env.MIN_LIDARR_VERSION }}
+          -p:Version=${{ steps.version.outputs.version }}
 
       - name: Unit tests
         run: dotnet test Lidarr.Plugin.AppleMusic.sln -c Release --no-build
