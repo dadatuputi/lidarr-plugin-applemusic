@@ -12,7 +12,8 @@ the plugin DLL.
 
 - A Lidarr build with plugin support (System > Plugins exists), version 3.1.6.5079 or later.
   Built and tested against Lidarr `v3.1.6.5079` (linuxserver `3.1.6.5079-ls47`).
-- A **public** Apple Music playlist link (Share > Copy Link). Private library playlists can't be read.
+- A **public** Apple Music playlist link (Share > Copy Link), or, for private playlists in your own
+  library, an Apple Music user token (see "Private library playlists").
 
 ## Install
 
@@ -28,6 +29,8 @@ Settings > Import Lists > + > **Apple Music Playlist**.
 | Playlist URLs | One or more `https://music.apple.com/<country>/playlist/<name>/pl.<id>` links. |
 | Add Items As | **Albums** (default): each song becomes the album it is on, de-duplicated. **Artists**: only the artists. |
 | Read Past 300 Songs (advanced) | On by default. See "How it reads Apple Music". |
+| Library Playlists | Optional. Names of playlists in your own library, public or private. |
+| Apple Music User Token | Needed only for Library Playlists. |
 
 Suggested first run: **Monitor = None**, **Search on add = off**, then review what Lidarr matched before
 switching to **Specific Album** and turning search on.
@@ -41,6 +44,29 @@ Notes:
 - The list refreshes at most once a day.
 - If any playlist can't be read, the whole sync is skipped rather than acting on a partial list.
 
+## Private library playlists
+
+Optional. Reads playlists from your own library (including private ones) with your Apple Music
+user token, the same token the Apple Music website uses after you sign in.
+
+1. Sign in at <https://music.apple.com> in a desktop browser.
+2. On that tab, run this (paste it into the address bar as a bookmark's URL and click the bookmark, or
+   paste the part after `javascript:` into the browser console):
+
+   ```
+   javascript:(()=>{const t=MusicKit.getInstance().musicUserToken;if(!t){alert('Sign in to Apple Music first');return}navigator.clipboard.writeText(t).then(()=>alert('Apple Music user token copied'))})()
+   ```
+
+3. Paste it into **Apple Music User Token** and list the playlist names under **Library Playlists**,
+   exactly as they appear in Apple Music. Test the list.
+
+The token lasts about 6 months, and signing out of music.apple.com may end it sooner. When Apple
+rejects it, the sync fails with "Apple Music sign-in expired" (nothing is added or removed); repeat
+the steps above. Treat the token like a password: it can read your Apple Music library.
+
+Risk: this calls Apple's private web-player API with your account's token. It is outside Apple's
+terms; Apple could block it, or in theory act on the account. The plugin only reads, once a day.
+
 ## How it reads Apple Music
 
 1. It loads the public playlist page from `music.apple.com`, which holds up to 300 songs.
@@ -49,7 +75,7 @@ Notes:
    is not a token issued to this project, and may conflict with Apple's terms. Turn off
    **Read Past 300 Songs** to only read the first 300.
 
-No Apple account, cookies or developer key is used.
+For public playlists no Apple account, cookies or developer key is used.
 
 ## Development
 

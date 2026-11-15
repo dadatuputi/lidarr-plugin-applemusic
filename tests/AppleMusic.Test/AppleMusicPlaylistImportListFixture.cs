@@ -77,6 +77,45 @@ namespace AppleMusic.Test
             _status.Verify(s => s.RecordSuccess(It.IsAny<int>()), Times.Never());
         }
 
+        [Test]
+        public void fetch_includes_library_playlists_with_user_token()
+        {
+            _settings.PlaylistUrls = Array.Empty<string>();
+            _settings.LibraryPlaylists = new[] { " Favorite Songs " };
+            _settings.UserToken = " token ";
+            _reader.Setup(r => r.ReadLibraryAsync("token", It.Is<IReadOnlyCollection<string>>(n => n.SequenceEqual(new[] { "Favorite Songs" })), It.IsAny<CancellationToken>()))
+                   .ReturnsAsync(new[] { new PlaylistReadResult("Favorite Songs", new[] { new PlaylistTrack("a", "Artist", "Private Album") }, false) });
+
+            var items = _subject.Fetch();
+
+            items.Select(i => (i.Artist, i.Album)).Should().Equal(("Artist", "Private Album"));
+        }
+
+        [Test]
+        public void expired_user_token_fails_sync_and_test_with_clear_message()
+        {
+            _settings.LibraryPlaylists = new[] { "Favorite Songs" };
+            _settings.UserToken = "token";
+            GivenPlaylist(Url1);
+            GivenPlaylist(Url2);
+            _reader.Setup(r => r.ReadLibraryAsync(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+                   .ThrowsAsync(new AppleMusicSignInExpiredException(new Exception("401")));
+
+            Assert.Throws<AppleMusicSignInExpiredException>(() => _subject.Fetch());
+            _status.Verify(s => s.RecordFailure(7, It.IsAny<TimeSpan>()), Times.Once());
+
+            var result = _subject.Test();
+            result.IsValid.Should().BeFalse();
+            result.Errors.Should().ContainSingle(e => e.PropertyName == nameof(AppleMusicPlaylistSettings.UserToken) && e.ErrorMessage.Contains("sign-in expired"));
+        }
+
+        [Test]
+        public void library_playlists_need_a_user_token()
+        {
+            new AppleMusicPlaylistSettings { LibraryPlaylists = new[] { "Favorite Songs" } }.Validate().IsValid.Should().BeFalse();
+            new AppleMusicPlaylistSettings { LibraryPlaylists = new[] { "Favorite Songs" }, UserToken = "t" }.Validate().IsValid.Should().BeTrue();
+        }
+
         [TestCase("https://music.apple.com/us/playlist/favorite-songs/pl.u-EXAMPLE12345", true)]
         [TestCase("https://music.apple.com/gb/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb?l=en", true)]
         [TestCase("https://music.apple.com/us/album/thriller/269572838", false)]

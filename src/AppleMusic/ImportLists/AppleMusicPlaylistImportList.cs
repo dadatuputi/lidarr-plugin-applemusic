@@ -9,7 +9,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
 {
     public class AppleMusicPlaylistImportList : ImportListBase<AppleMusicPlaylistSettings>
     {
-        private static readonly TimeSpan PlaylistTimeout = TimeSpan.FromMinutes(2);
+        private static readonly TimeSpan ReadTimeout = TimeSpan.FromMinutes(2);
 
         private readonly IPlaylistReader _reader;
 
@@ -44,19 +44,19 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             var tracks = new List<PlaylistTrack>();
 
             // Any failure throws: Lidarr then skips this sync rather than acting on a partial list.
-            foreach (var url in Settings.PlaylistUrls)
+            List<PlaylistReadResult> playlists;
+            try
             {
-                PlaylistReadResult playlist;
-                try
-                {
-                    playlist = Read(url.Trim());
-                }
-                catch
-                {
-                    _importListStatusService.RecordFailure(Definition.Id);
-                    throw;
-                }
+                playlists = ReadAll();
+            }
+            catch
+            {
+                _importListStatusService.RecordFailure(Definition.Id);
+                throw;
+            }
 
+            foreach (var playlist in playlists)
+            {
                 tracks.AddRange(playlist.Tracks);
 
                 if (playlist.Truncated)
@@ -77,11 +77,11 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
 
         protected override void Test(List<ValidationFailure> failures)
         {
-            foreach (var url in Settings.PlaylistUrls)
+            foreach (var url in PlaylistUrls())
             {
                 try
                 {
-                    var playlist = Read(url.Trim());
+                    var playlist = Run(ct => _reader.ReadAsync(url, Settings.ReadAllPages, ct));
                     if (playlist.Tracks.Count == 0)
                     {
                         failures.Add(new ValidationFailure(nameof(Settings.PlaylistUrls), $"Playlist '{playlist.Name}' has no readable tracks. Is it public?"));
@@ -93,12 +93,47 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
                     failures.Add(new ValidationFailure(nameof(Settings.PlaylistUrls), $"Unable to read {url}: {ex.Message}"));
                 }
             }
+
+            var names = LibraryPlaylistNames();
+            if (names.Count > 0)
+            {
+                try
+                {
+                    Run(ct => _reader.ReadLibraryAsync(Settings.UserToken.Trim(), names, ct));
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn(ex, "Unable to read Apple Music library playlists");
+                    failures.Add(new ValidationFailure(ex is AppleMusicSignInExpiredException ? nameof(Settings.UserToken) : nameof(Settings.LibraryPlaylists), ex.Message));
+                }
+            }
         }
 
-        private PlaylistReadResult Read(string url)
+        private List<PlaylistReadResult> ReadAll()
         {
-            using var cts = new CancellationTokenSource(PlaylistTimeout);
-            return _reader.ReadAsync(url, Settings.ReadAllPages, cts.Token).GetAwaiter().GetResult();
+            var results = PlaylistUrls()
+                .Select(url => Run(ct => _reader.ReadAsync(url, Settings.ReadAllPages, ct)))
+                .ToList();
+
+            var names = LibraryPlaylistNames();
+            if (names.Count > 0)
+            {
+                results.AddRange(Run(ct => _reader.ReadLibraryAsync(Settings.UserToken.Trim(), names, ct)));
+            }
+
+            return results;
+        }
+
+        private List<string> PlaylistUrls() =>
+            (Settings.PlaylistUrls ?? Enumerable.Empty<string>()).Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()).ToList();
+
+        private List<string> LibraryPlaylistNames() =>
+            (Settings.LibraryPlaylists ?? Enumerable.Empty<string>()).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).ToList();
+
+        private static T Run<T>(Func<CancellationToken, Task<T>> read)
+        {
+            using var cts = new CancellationTokenSource(ReadTimeout);
+            return read(cts.Token).GetAwaiter().GetResult();
         }
     }
 }
