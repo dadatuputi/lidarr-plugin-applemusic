@@ -16,6 +16,7 @@ namespace AppleMusic.Test
         private const string Url2 = "https://music.apple.com/us/playlist/two/pl.u-bbbb";
 
         private Mock<IPlaylistReader> _reader;
+        private Mock<ILidarrMetadata> _metadata;
         private Mock<IImportListStatusService> _status;
         private AppleMusicPlaylistSettings _settings;
         private AppleMusicPlaylistImportList _subject;
@@ -24,10 +25,16 @@ namespace AppleMusic.Test
         public void Setup()
         {
             _reader = new Mock<IPlaylistReader>();
+
+            // A server that knows every artist and album.
+            _metadata = new Mock<ILidarrMetadata>();
+            _metadata.Setup(m => m.SearchArtists(It.IsAny<string>())).Returns(Array.Empty<MetadataArtist>());
+            _metadata.Setup(m => m.SearchAlbums(It.IsAny<string>(), It.IsAny<string>()))
+                     .Returns((string title, string artist) => new[] { new MetadataAlbum("id of " + title, title, "Album", Array.Empty<string>(), null, new MetadataArtist("id of " + artist, artist, Array.Empty<string>())) });
             _status = new Mock<IImportListStatusService>();
             _settings = new AppleMusicPlaylistSettings { PlaylistUrls = new[] { Url1, Url2 } };
 
-            _subject = new AppleMusicPlaylistImportList(_reader.Object, _status.Object, Mock.Of<IConfigService>(), Mock.Of<IParsingService>(), LogManager.GetLogger("test"))
+            _subject = new AppleMusicPlaylistImportList(_reader.Object, _metadata.Object, _status.Object, Mock.Of<IConfigService>(), Mock.Of<IParsingService>(), LogManager.GetLogger("test"))
             {
                 Definition = new ImportListDefinition { Id = 7, Name = "Apple", Settings = _settings }
             };
@@ -57,8 +64,34 @@ namespace AppleMusic.Test
             var items = _subject.Fetch();
 
             items.Select(i => (i.Artist, i.Album)).Should().Equal(("Artist", "Album"), ("Other", "Record"));
-            items.Should().OnlyContain(i => i.ImportListId == 7 && i.ImportList == "Apple");
+            items.Should().OnlyContain(i => i.ImportListId == 7 && i.ImportList == "Apple" && i.AlbumMusicBrainzId == "id of " + i.Album && i.ArtistMusicBrainzId == "id of " + i.Artist);
             _status.Verify(s => s.RecordSuccess(7), Times.Once());
+        }
+
+        [Test]
+        public void unknown_album_and_failed_lookup_are_left_out()
+        {
+            GivenPlaylist(Url1, new PlaylistTrack("a", "Artist", "Unknown"), new PlaylistTrack("b", "Artist", "Failing"));
+            GivenPlaylist(Url2, new PlaylistTrack("c", "Artist", "Album"));
+            _metadata.Setup(m => m.SearchAlbums("Unknown", "Artist")).Returns(Array.Empty<MetadataAlbum>());
+            _metadata.Setup(m => m.SearchAlbums("Failing", "Artist")).Throws(new MetadataLookupException("500"));
+
+            _subject.Fetch().Select(i => i.Album).Should().Equal("Album");
+            _status.Verify(s => s.RecordSuccess(7), Times.Once());
+        }
+
+        [TestCase(1, 1)]
+        [TestCase(20, 5)]
+        public void metadata_server_that_is_down_fails_the_sync(int albums, int lookups)
+        {
+            GivenPlaylist(Url1, Enumerable.Range(0, albums).Select(i => new PlaylistTrack("a", "Artist", "Album " + i)).ToArray());
+            GivenPlaylist(Url2);
+            _metadata.Setup(m => m.SearchArtists("Artist")).Throws(new MetadataLookupException("503"));
+
+            Assert.Throws<MetadataLookupException>(() => _subject.Fetch());
+
+            _metadata.Verify(m => m.SearchArtists("Artist"), Times.Exactly(lookups));
+            _status.Verify(s => s.RecordFailure(7, It.IsAny<TimeSpan>()), Times.Once());
         }
 
         [Test]

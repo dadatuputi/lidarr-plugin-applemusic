@@ -37,10 +37,11 @@ switching to **Specific Album** and turning search on.
 
 Notes:
 
-- Lidarr matches each item by name (album title + artist, first search result). Expect a few
-  mismatches or misses; Lidarr logs items it can't find.
-- Apple's " - Single" and " - EP" suffixes are stripped before matching. Singles and EPs are still
-  skipped if your **Metadata Profile** doesn't allow them.
+- Albums are matched by looking through the artist's releases on Lidarr's own metadata server, and Lidarr gets
+  the exact id of each. An album that isn't there is skipped, not replaced by something similar, and is
+  tried again at the next sync. Lidarr's log names each one skipped.
+- A single is only matched to a single or EP, and an album never to a single. A deluxe edition counts as its album.
+- Artists (with **Add Items As** set to Artists) are still matched by name only, so expect a few namesakes.
 - The list refreshes once a day. After a failed read Lidarr tries again sooner, waiting longer each time.
 - If any playlist can't be read in full, the whole sync is skipped rather than acting on a partial list. The one exception is a playlist of more than 5000 songs: the first 5000 are used.
 - Requests to Apple use the proxy set in Lidarr under Settings > General.

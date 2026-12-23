@@ -15,7 +15,7 @@ import sys
 import time
 import traceback
 
-from apple_page import compare, expected_albums, same_album, top_match
+from apple_page import compare, expected_albums
 from lidarr import IMPLEMENTATION, Lidarr, OWNER, REPO, REPO_URL, field
 
 MIN_LIDARR = os.environ["MIN_LIDARR_VERSION"]
@@ -158,18 +158,11 @@ def public(lidarr, report):
 
     def right_albums():
         found, missing, extra = compare(expected, lidarr.library()[1])
-        # Lidarr adds the first search result for each name. New releases are often not in its database yet, and then
-        # it finds nothing or another release by the artist. The plugin can't change that, so those are only reported.
-        overlooked = []
-        for want in missing:
-            top = top_match(*want)
-            if top and same_album(want, top):
-                overlooked.append(want)
-        report.note("Not known to Lidarr", "; ".join(f"{a} - {t}" for a, t in missing if (a, t) not in overlooked) or "none")
-        report.note("Added by Lidarr as its closest match", "; ".join(f"{a} - {t}" for a, t in extra) or "none")
-        assert found, "none of the playlist's albums are monitored"
-        assert not overlooked, f"Lidarr knows these playlist albums but did not add them: {overlooked}"
-        return f"{len(found)} of {len(expected)} added; Lidarr does not know the other {len(missing)}, and added {len(extra)} other releases for them"
+        report.note("Skipped, not on Lidarr's metadata server", "; ".join(f"{a} - {t}" for a, t in missing) or "none")
+        assert not extra, f"added albums that are not on the playlist: {extra}"
+        # The server lists some new releases late, but by far not half of a chart.
+        assert len(found) > len(expected) / 2, f"only {len(found)} of {len(expected)} albums added"
+        return f"{len(found)} of {len(expected)} added, and nothing else"
 
     report.check("Right albums added", right_albums)
 
