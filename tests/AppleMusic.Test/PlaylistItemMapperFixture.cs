@@ -71,6 +71,20 @@ namespace AppleMusic.Test
                 .Should().Equal(("Cardi B", "Invasion of Privacy"));
         }
 
+        [Test]
+        public void joint_album_is_one_item_whether_or_not_the_album_artist_is_known()
+        {
+            var tracks = new PlaylistTrack[]
+            {
+                new("Drip Too Hard", "Lil Baby & Gunna", "Drip Harder", null, new[] { "Lil Baby", "Gunna" }),
+                new("Close Friends", "Lil Baby", "Drip Harder", "Lil Baby & Gunna"),
+                new("September", "Earth, Wind & Fire", "The Best Of", "Earth, Wind & Fire"),
+            };
+
+            PlaylistItemMapper.Map(tracks, AppleMusicAddItemsAs.Albums).Select(i => (i.Artist, i.Album))
+                .Should().Equal(("Lil Baby", "Drip Harder"), ("Earth, Wind & Fire", "The Best Of"));
+        }
+
         [TestCase("Thriller", "Thriller")]
         [TestCase("Hello - Single", "Hello")]
         [TestCase("Something - EP", "Something")]
