@@ -55,6 +55,8 @@ jobs:
           path: plugin
       - run: pip install --quiet playwright==1.55.0
       - run: python tests/e2e/e2e.py public "${{ matrix.image }}" plugin out
+      - if: always() # TEMPORARY: lets the screenshots be read from the log
+        run: for f in out/screenshots/*.jpg; do echo "SHOT $(basename "$f") $(base64 -w0 "$f")"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
