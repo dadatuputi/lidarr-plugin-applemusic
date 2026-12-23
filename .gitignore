@@ -8,3 +8,4 @@ _artifacts/
 *.user
 .vs/
 .idea/
+__pycache__/
