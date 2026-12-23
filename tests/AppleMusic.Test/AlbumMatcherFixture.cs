@@ -84,6 +84,15 @@ namespace AppleMusic.Test
         }
 
         [Test]
+        public void leading_the_in_an_artist_name_does_not_matter()
+        {
+            _metadata.Setup(m => m.SearchArtists("The Goo Goo Dolls")).Returns(new[] { new MetadataArtist("goo", "Goo Goo Dolls", None) });
+            _metadata.Setup(m => m.GetAlbums("goo")).Returns(new[] { Album("a", "Dizzy Up the Girl") });
+
+            Match("The Goo Goo Dolls", "Dizzy Up The Girl").Should().Be("a");
+        }
+
+        [Test]
         public void single_and_album_of_one_name_are_told_apart()
         {
             GivenArtist("Ella Langley", Album("single", "Dandelion", "Single"), Album("album", "Dandelion"));
@@ -115,6 +124,7 @@ namespace AppleMusic.Test
         [TestCase("1989 (Taylor's Version) [Deluxe]", "1989 (Taylor’s version)")]
         [TestCase("Rock & Roll", "Rock and Roll")]
         [TestCase("÷ (Deluxe)", "÷")]
+        [TestCase("x (Deluxe Edition)", "×")]
         [TestCase("アルバム", "アルバム")]
         public void same_title_written_differently(string apple, string musicBrainz)
         {
@@ -127,7 +137,7 @@ namespace AppleMusic.Test
         [TestCase("1989 (Taylor's Version)", "1989")]
         [TestCase("Rein Me In (Live at London Stadium)", "Rein Me In")]
         [TestCase("Dracula (Remixes)", "Dracula")]
-        [TestCase("÷", "×")]
+        [TestCase("÷", "=")]
         [TestCase("(Deluxe)", "")]
         public void different_album_is_not_a_match(string apple, string musicBrainz)
         {

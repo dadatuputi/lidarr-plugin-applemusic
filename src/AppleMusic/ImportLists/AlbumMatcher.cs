@@ -150,7 +150,11 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             _ => 3
         };
 
-        private static bool IsNamed(MetadataArtist artist, string name) => IsSame(artist.Name, name) || artist.Aliases.Any(a => IsSame(a, name));
+        private static bool IsNamed(MetadataArtist artist, string name) =>
+            artist.Aliases.Prepend(artist.Name).Any(n => IsSame(WithoutThe(n), WithoutThe(name)));
+
+        /// <summary>Apple has "The Goo Goo Dolls", MusicBrainz has "Goo Goo Dolls".</summary>
+        private static string WithoutThe(string name) => name?.StartsWith("The ", StringComparison.OrdinalIgnoreCase) == true ? name[4..] : name;
 
         private static bool IsSame(string a, string b)
         {
@@ -164,7 +168,8 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         private static string Plain(string text)
         {
             var plain = new StringBuilder();
-            foreach (var c in (text ?? string.Empty).Replace("&", "and").Normalize(NormalizationForm.FormKD))
+            // Ed Sheeran's "×" is "x" at Apple.
+            foreach (var c in (text ?? string.Empty).Replace("&", "and").Replace('×', 'x').Normalize(NormalizationForm.FormKD))
             {
                 if (char.IsLetterOrDigit(c))
                 {
