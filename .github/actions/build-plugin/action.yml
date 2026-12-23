@@ -1,0 +1,61 @@
+name: Build plugin
+description: Build, unit test and zip the plugin against the Lidarr pinned in Submodules/Lidarr. The zip is uploaded as the "plugin" artifact.
+
+inputs:
+  version:
+    description: Plugin version to stamp
+    required: true
+  min-lidarr-version:
+    description: Oldest supported Lidarr version; Lidarr's assemblies are stamped with it
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 8.0.x
+
+    - uses: actions/cache@v4
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ hashFiles('**/*.csproj', '.gitmodules') }}
+        restore-keys: nuget-
+
+    # NuGetAudit/RunAnalyzers: Lidarr treats audit warnings in its own dependencies as errors; not ours to fix.
+    # AssemblyVersion: Lidarr's projects default to 10.0.0.*, and a host running 3.1.x refuses a plugin
+    # compiled against a newer Lidarr.Core. Stamp them with the oldest Lidarr we support. (Global, so it
+    # also sets the plugin's AssemblyVersion; the plugin's own version is InformationalVersion.)
+    - name: Build
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        MIN_LIDARR_VERSION: ${{ inputs.min-lidarr-version }}
+      run: >-
+        dotnet build Lidarr.Plugin.AppleMusic.sln -c Release
+        -p:NuGetAudit=false -p:RunAnalyzers=false
+        "-p:AssemblyVersion=$MIN_LIDARR_VERSION"
+        "-p:Version=$VERSION"
+
+    - name: Unit tests
+      shell: bash
+      run: dotnet test Lidarr.Plugin.AppleMusic.sln -c Release --no-build
+
+    - name: Package
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        mkdir -p _artifacts
+        cd _temp/bin/Release/AppleMusic
+        zip "../../../../_artifacts/Lidarr.Plugin.AppleMusic-v$VERSION.net8.0.zip" \
+          Lidarr.Plugin.AppleMusic.dll Lidarr.Plugin.AppleMusic.pdb
+        cd ../../../../_artifacts
+        unzip -l ./*.net8.0.zip
+        # Lidarr 4 runs on .NET 10 and only installs a zip named for it. The net8.0 build runs there unchanged.
+        cp "Lidarr.Plugin.AppleMusic-v$VERSION.net8.0.zip" "Lidarr.Plugin.AppleMusic-v$VERSION.net10.0.zip"
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: plugin
+        path: _artifacts/*.zip

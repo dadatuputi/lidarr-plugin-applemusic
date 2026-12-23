@@ -83,10 +83,16 @@ Everything builds in GitHub Actions; no local .NET install is needed. `.github/w
 
 1. builds against Lidarr at the commit pinned in `Submodules/Lidarr` (tag `v3.1.6.5079`),
 2. runs the unit tests,
-3. starts a throwaway Lidarr container with the plugin installed, checks the import list appears and
-   that its Test reads a live public playlist,
-4. on a `v*` tag, publishes a release with `Lidarr.Plugin.AppleMusic-v<version>.net8.0.zip`, which is
-   what Lidarr's plugin installer looks for.
+3. starts a throwaway Lidarr container with the plugin installed, checks the import list appears, that
+   its Test reads a live public playlist, and that Lidarr gets the items when it syncs the list,
+4. on a `v*` tag, publishes a release with `Lidarr.Plugin.AppleMusic-v<version>.net8.0.zip` (Lidarr 3) and
+   the same build as `.net10.0.zip` (Lidarr 4), which are what Lidarr's plugin installer looks for.
+
+`.github/workflows/lidarr-compat.yml` watches for new Lidarr releases (stable and develop) once a day. When
+there is one, it runs the latest plugin release (or, before the first release, a fresh build) in the new
+version, the oldest supported version and up to four in between, then opens an issue labelled
+`lidarr-update` with the results, assigned to the repo owner. Pull requests run the same tests without
+opening an issue. GitHub only runs the daily check from the repo's default branch.
 
 To build locally anyway: `git submodule update --init --recursive`, then
 `dotnet build Lidarr.Plugin.AppleMusic.sln -c Release` (.NET 8 SDK).
