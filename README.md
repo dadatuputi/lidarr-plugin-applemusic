@@ -85,8 +85,8 @@ Everything builds in GitHub Actions; no local .NET install is needed. `.github/w
 2. runs the unit tests,
 3. starts a throwaway Lidarr container with the plugin installed, checks the import list appears, that
    its Test reads a live public playlist, and that Lidarr gets the items when it syncs the list,
-4. on a `v*` tag, publishes a release with `Lidarr.Plugin.AppleMusic-v<version>.net8.0.zip`, which is
-   what Lidarr's plugin installer looks for.
+4. on a `v*` tag, publishes a release with `Lidarr.Plugin.AppleMusic-v<version>.net8.0.zip` (Lidarr 3) and
+   the same build as `.net10.0.zip` (Lidarr 4), which are what Lidarr's plugin installer looks for.
 
 `.github/workflows/lidarr-compat.yml` watches for new Lidarr releases (stable and develop) once a day. When
 there is one, it runs the latest plugin release (or, before the first release, a fresh build) in the new

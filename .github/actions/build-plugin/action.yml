@@ -50,7 +50,10 @@ runs:
         cd _temp/bin/Release/AppleMusic
         zip "../../../../_artifacts/Lidarr.Plugin.AppleMusic-v$VERSION.net8.0.zip" \
           Lidarr.Plugin.AppleMusic.dll Lidarr.Plugin.AppleMusic.pdb
-        unzip -l ../../../../_artifacts/*.zip
+        cd ../../../../_artifacts
+        unzip -l ./*.net8.0.zip
+        # Lidarr 4 runs on .NET 10 and only installs a zip named for it. The net8.0 build runs there unchanged.
+        cp "Lidarr.Plugin.AppleMusic-v$VERSION.net8.0.zip" "Lidarr.Plugin.AppleMusic-v$VERSION.net10.0.zip"
 
     - uses: actions/upload-artifact@v4
       with:

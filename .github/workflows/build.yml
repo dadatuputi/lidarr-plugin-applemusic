@@ -70,7 +70,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Lidarr reads "Minimum Lidarr Version" from the release body and needs a *.net8.0.zip asset
+          # Lidarr reads "Minimum Lidarr Version" from the release body and needs a *.net8.0.zip (Lidarr 3) or *.net10.0.zip (Lidarr 4) asset
           # on a release that targets main.
           gh release create "$GITHUB_REF_NAME" *.zip --repo "$GITHUB_REPOSITORY" --target main \
             --title "$GITHUB_REF_NAME" \
