@@ -15,7 +15,7 @@ import sys
 import time
 import traceback
 
-from apple_page import compare, expected_albums
+from apple_page import compare, expected_albums, same_album, top_match
 from lidarr import IMPLEMENTATION, Lidarr, OWNER, REPO, REPO_URL, field
 
 MIN_LIDARR = os.environ["MIN_LIDARR_VERSION"]
@@ -158,11 +158,18 @@ def public(lidarr, report):
 
     def right_albums():
         found, missing, extra = compare(expected, lidarr.library()[1])
-        report.note("Playlist albums not monitored", "; ".join(f"{a} - {t}" for a, t in missing) or "none")
-        report.note("Monitored but not on the playlist", "; ".join(f"{a} - {t}" for a, t in extra) or "none")
+        # Lidarr adds the first search result for each name. New releases are often not in its database yet, and then
+        # it finds nothing or another release by the artist. The plugin can't change that, so those are only reported.
+        overlooked = []
+        for want in missing:
+            top = top_match(*want)
+            if top and same_album(want, top):
+                overlooked.append(want)
+        report.note("Not known to Lidarr", "; ".join(f"{a} - {t}" for a, t in missing if (a, t) not in overlooked) or "none")
+        report.note("Added by Lidarr as its closest match", "; ".join(f"{a} - {t}" for a, t in extra) or "none")
         assert found, "none of the playlist's albums are monitored"
-        assert len(extra) <= len(expected) // 10, f"{len(extra)} monitored albums are not on the playlist"
-        return f"{len(found)} of {len(expected)} playlist albums are in Lidarr and monitored, {len(extra)} wrong ones"
+        assert not overlooked, f"Lidarr knows these playlist albums but did not add them: {overlooked}"
+        return f"{len(found)} of {len(expected)} added; Lidarr does not know the other {len(missing)}, and added {len(extra)} other releases for them"
 
     report.check("Right albums added", right_albums)
 
