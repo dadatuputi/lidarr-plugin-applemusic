@@ -12,30 +12,42 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-dotnet@v4
+    - uses: actions/setup-dotnet@v5
       with:
         dotnet-version: 8.0.x
 
-    - uses: actions/cache@v4
+    - uses: actions/cache@v5
+      id: nuget
       with:
         path: ~/.nuget/packages
-        key: nuget-${{ hashFiles('**/*.csproj', '.gitmodules') }}
-        restore-keys: nuget-
+        # No restore-keys: starting from an older cache would keep packages nothing uses any more.
+        key: nuget-v2-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', '**/NuGet.config', '.github/actions/build-plugin/action.yml') }}
 
     # NuGetAudit/RunAnalyzers: Lidarr treats audit warnings in its own dependencies as errors; not ours to fix.
     # AssemblyVersion: Lidarr's projects default to 10.0.0.*, and a host running 3.1.x refuses a plugin
     # compiled against a newer Lidarr.Core. Stamp them with the oldest Lidarr we support. (Global, so it
     # also sets the plugin's AssemblyVersion; the plugin's own version is InformationalVersion.)
+    # RuntimeIdentifiers/EnableRuntimePackDownload: Lidarr's projects otherwise download the .NET runtime for all
+    # ten platforms it ships on, over 1 GB that a build does not use.
+    # PATH: see shim/dotnet.
     - name: Build
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
         MIN_LIDARR_VERSION: ${{ inputs.min-lidarr-version }}
       run: >-
+        PATH="$GITHUB_ACTION_PATH/shim:$PATH"
         dotnet build Lidarr.Plugin.AppleMusic.sln -c Release
         -p:NuGetAudit=false -p:RunAnalyzers=false
+        -p:RuntimeIdentifiers=linux-x64 -p:EnableRuntimePackDownload=false
         "-p:AssemblyVersion=$MIN_LIDARR_VERSION"
         "-p:Version=$VERSION"
+
+    # NuGet only needs the unpacked packages; the .nupkg files would add a quarter to the cache.
+    - name: Trim the package cache before it is saved
+      if: steps.nuget.outputs.cache-hit != 'true'
+      shell: bash
+      run: find ~/.nuget/packages -name '*.nupkg' -delete
 
     - name: Unit tests
       shell: bash
@@ -55,7 +67,7 @@ runs:
         # Lidarr 4 runs on .NET 10 and only installs a zip named for it. The net8.0 build runs there unchanged.
         cp "Lidarr.Plugin.AppleMusic-v$VERSION.net8.0.zip" "Lidarr.Plugin.AppleMusic-v$VERSION.net10.0.zip"
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v6
       with:
         name: plugin
         path: _artifacts/*.zip

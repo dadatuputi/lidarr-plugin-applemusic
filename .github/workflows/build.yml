@@ -1,74 +1,50 @@
 name: Build
 
-# Builds the plugin against the pinned Lidarr (Submodules/Lidarr), runs unit tests, then loads the
-# plugin into a throwaway Lidarr container and checks it works end to end. Tags v* publish a release
-# that Lidarr's System > Plugins page can install from this repo's URL.
+# Builds the plugin, runs its unit tests and runs it in real Lidarr versions, all through lidarr-compat.yml. Pull
+# requests test every version; main and releases test the oldest supported one. Tags v* then publish a release that
+# Lidarr's System > Plugins page can install from this repo's URL.
 on:
   push:
     branches: [main]
     tags: ["v*"]
+    paths-ignore: ["**.md", LICENSE] # GitHub ignores this for tags
   pull_request:
+    paths-ignore: ["**.md", LICENSE]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-env:
-  DOTNET_CLI_TELEMETRY_OPTOUT: true
-  DOTNET_NOLOGO: true
-  # The Lidarr image to smoke-test in. Keep it on the same version as the Submodules/Lidarr pin.
-  LIDARR_IMAGE: lscr.io/linuxserver/lidarr:3.1.6.5079-ls47
-  MIN_LIDARR_VERSION: 3.1.6.5079
-  # Apple-curated public playlist, also used by the scraper library's canary.
-  TEST_PLAYLIST: https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  # A new push to a pull request makes the run for the previous one pointless. Never cut off main or a release.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - name: Version
-        id: version
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF#refs/tags/v}"; else v="0.0.${GITHUB_RUN_NUMBER}"; fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-
-      - uses: ./.github/actions/build-plugin
-        with:
-          version: ${{ steps.version.outputs.version }}
-          min-lidarr-version: ${{ env.MIN_LIDARR_VERSION }}
-
-  smoke-test:
-    # Never touches anyone's real Lidarr: a fresh container on the runner, thrown away after.
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: plugin
-          path: plugin
-      - name: Run the plugin in Lidarr
-        run: .github/scripts/smoke-test.sh "$LIDARR_IMAGE" plugin result.json
+  test:
+    uses: ./.github/workflows/lidarr-compat.yml
+    with:
+      called: true
+      plugin: source
+      versions: ${{ github.event_name == 'pull_request' && 'all' || 'oldest' }}
+    permissions:
+      contents: read
+      issues: write # lidarr-compat.yml asks for it, but opens no issue when called from here
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, smoke-test]
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: plugin
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          MIN_LIDARR_VERSION: ${{ needs.test.outputs.min-lidarr-version }}
         run: |
           # Lidarr reads "Minimum Lidarr Version" from the release body and needs a *.net8.0.zip (Lidarr 3) or *.net10.0.zip (Lidarr 4) asset
           # on a release that targets main.
