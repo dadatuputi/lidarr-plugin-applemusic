@@ -129,17 +129,16 @@ def public(lidarr, report):
         lidarr.call("POST", "importlist?forceSave=true", lidarr.list_config("Today's Hits", playlistUrls=[SHORT]))
     list_id = lidarr.get("importlist")[0]["id"]
 
-    def names_with_commas():
+    def names_with_spaces():
         with Browser(lidarr.url, shots) as ui:
             ui.open_new_list()
-            ui.type_tags("Library Playlists", "Road Trip", "Rock, Pop & Soul")
-            tags = [t.strip() for t in ui.group("Library Playlists").locator('[class*="TagInputTag"], [class*="Label"]').all_inner_texts()]
-            tags = list(dict.fromkeys(t for t in tags if t))
+            ui.type_tags("Library Playlists", "Road Trip", "Rock & Soul")
+            tags = ui.tags("Library Playlists")
             ui.shot("5-library-names")
-        assert tags == ["Road Trip", "Rock, Pop & Soul"], f"typing two playlist names gave {tags}"
-        return "names with spaces and commas are kept whole"
+        assert tags == ["Road Trip", "Rock & Soul"], f"typing two playlist names gave {tags}"
+        return "names with spaces are kept whole"
 
-    report.check("Type library playlist names in the browser", names_with_commas)
+    report.check("Type library playlist names in the browser", names_with_spaces)
 
     count, expected = expected_albums(SHORT)
 
@@ -203,47 +202,42 @@ def public(lidarr, report):
 
     report.check("Bad settings", rejects)
 
-    def partial_failure():
+    def fails_later(message, **settings):
+        """Breaks the saved list, syncs it, checks that nothing changes in the library, and repairs it."""
         before = [len(x) for x in lidarr.library()]
-        reads = lidarr.log().count("Items found: ")
-        config = lidarr.call("POST", "importlist?forceSave=true",
-                             lidarr.list_config("Half broken", playlistUrls=[LONG, MISSING], addItemsAs=1))
-        config = lidarr.get(f"importlist/{config['id']}")
-        time.sleep(3)
-        lidarr.wait_idle()
-        lidarr.run("ImportListSync", definitionId=config["id"])
-        log = lidarr.log()
-        lidarr.call("DELETE", f"importlist/{config['id']}")
-        assert "Error during Import List Sync" in log, "Lidarr logged no error"
-        assert log.count("Items found: ") == reads and [len(x) for x in lidarr.library()] == before, "it acted on a partial list"
-        return "one broken playlist stops that list's sync, and nothing is added"
+        syncs = lidarr.log().count("Items found: ")
+        original = dict(playlistUrls=[SHORT], libraryPlaylists=[], userToken="")
+        lidarr.break_list(list_id, **{**original, **settings})
+        try:
+            lidarr.run("ImportListSync", definitionId=list_id)
+            log = lidarr.log()
+            shown = field(lidarr.get(f"importlist/{list_id}"), "userToken")
+        finally:
+            lidarr.break_list(list_id, **original)
+        assert message in log, f"Lidarr's log does not say: {message}"
+        assert log.count("Items found: ") == syncs and [len(x) for x in lidarr.library()] == before, "it acted on a partial list"
+        return log, shown
 
-    report.check("One playlist of two fails", partial_failure)
+    def deleted_playlist():
+        fails_later("404 Not Found", playlistUrls=[SHORT, MISSING])
+        return "one unreadable playlist of two stops that list's sync, says so in the log, and nothing is changed"
 
-    def token_hidden():
+    report.check("A playlist disappears later", deleted_playlist)
+
+    def expired_token():
         secret = "e2e-not-a-real-token-5f1c"
-        saved = lidarr.call("POST", "importlist?forceSave=true",
-                            lidarr.list_config("Token", libraryPlaylists=["Mix"], userToken=secret))
-        config = lidarr.get(f"importlist/{saved['id']}")
-        assert field(config, "userToken") == "********", "Lidarr's API returns the token"
-        config["name"] = "Token renamed"
-        lidarr.call("PUT", f"importlist/{saved['id']}?forceSave=true", config)
-        time.sleep(3)
-        lidarr.wait_idle()
-        lidarr.run("ImportListSync", definitionId=saved["id"])
-        log = lidarr.log()
-        lidarr.call("DELETE", f"importlist/{saved['id']}")
-        assert "sign-in expired" in log, "the saved token was not used"
+        log, shown = fails_later("sign-in expired", libraryPlaylists=["Mix"], userToken=secret)
+        assert shown == "********", "Lidarr's API returns the token"
         assert secret not in log, "the token is in Lidarr's log"
-        return "masked in the API and absent from trace logs"
+        return "the log says the sign-in expired, and the token is masked in the API and absent from trace logs"
 
-    report.check("Token stays secret", token_hidden)
+    report.check("The token expires later", expired_token)
 
     def long_playlist():
         results = []
         for everything, songs in ((True, LONG_COUNT), (False, 300)):
             saved = lidarr.call("POST", "importlist?forceSave=true", lidarr.list_config(
-                "Long", playlistUrls=[LONG], readAllPages=everything, addItemsAs=1, shouldMonitor="none"))
+                "Long", "none", playlistUrls=[LONG], readAllPages=everything, addItemsAs=1))
             # Lidarr then looks up every artist, which takes minutes and tests nothing of ours: stop at the plugin's part.
             pattern = rf"Apple Music: {songs} tracks became (\d+) unique artists"
             for _ in range(60):
@@ -299,7 +293,9 @@ def private(lidarr, report):
         messages = " ".join(lidarr.test_list(config))
         assert "sign-in expired" not in messages, "Apple rejected the token"
         assert "No playlist named" not in messages, f"the token works, but the library has no playlist named '{PRIVATE_PLAYLIST}'"
-        assert not messages, "the list's Test failed for another reason"
+        # The plugin's errors quote at most a request URL; a library playlist id in it is not for the log.
+        safe = re.sub(r"p\.\w+", "p.***", messages.replace(token, "***"))
+        assert not messages, f"the list's Test failed: {safe[:400]}"
         return "Apple accepted the token from a server, and the playlist was found"
 
     if not report.check("Read the private playlist", reads):

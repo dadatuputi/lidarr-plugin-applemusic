@@ -57,6 +57,9 @@ class Browser:
             box.press("Enter")
             self.page.wait_for_timeout(400)  # Lidarr ignores a second Enter within 250 ms
 
+    def tags(self, label):
+        return [t.strip() for t in self.group(label).locator('[class*="TagInputTag"]').all_inner_texts() if t.strip()]
+
     def choose(self, label, option):
         self.group(label).locator('[class*="enhancedSelect"]').first.click()
         self.page.get_by_text(option, exact=True).last.click()

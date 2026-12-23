@@ -1,8 +1,10 @@
 """A throwaway Lidarr container, its API, and a stand-in GitHub to install the plugin from."""
+import contextlib
 import json
 import os
 import pathlib
 import re
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -144,12 +146,22 @@ class Lidarr:
             time.sleep(3)
         raise RuntimeError("Lidarr was still busy with " + ", ".join(c["name"] for c in busy))
 
-    def list_config(self, name, **fields):
+    def list_config(self, name, monitor="specificAlbum", **fields):
         config = next(s for s in self.get("importlist/schema") if s["implementation"] == IMPLEMENTATION)
-        config.update(name=name, enableAutomaticAdd=True, shouldMonitor="specificAlbum", shouldSearch=False,
+        config.update(name=name, enableAutomaticAdd=True, shouldMonitor=monitor, shouldSearch=False,
                       rootFolderPath="/music", qualityProfileId=1, metadataProfileId=1)
         set_fields(config, **fields)
         return config
+
+    def break_list(self, list_id, **settings):
+        """Changes a saved list's settings behind Lidarr's back, which refuses to save a list that fails its Test.
+        This is what a playlist that was deleted, or a token that expired, looks like after a while."""
+        sh("docker", "stop", self.id)
+        with contextlib.closing(sqlite3.connect(self.work / "config/lidarr.db")) as db, db:
+            saved = json.loads(db.execute("SELECT Settings FROM ImportLists WHERE Id = ?", (list_id,)).fetchone()[0])
+            db.execute("UPDATE ImportLists SET Settings = ? WHERE Id = ?", (json.dumps({**saved, **settings}), list_id))
+        sh("docker", "start", self.id)
+        self.wait_ready()
 
     def test_list(self, config):
         """Presses the list's Test button. Returns the error messages, empty when it passed."""
