@@ -79,7 +79,7 @@ fi
 # version: what the Plugins page shows as installed. Lidarr only offers an update when that is lower than the latest release.
 expected=$(basename "$zip" | sed -E 's/^.*-v(.+)\.net[0-9]+\.0\.zip$/\1/')
 api "$base/system/plugins" > "$work/plugins.json"
-installed=$(jq -r '.[] | select(.owner == "dadatuputi" and .name == "lidarr-plugin-applemusic") | .installedVersion' "$work/plugins.json")
+installed=$(jq -r '.[] | select(.owner == "dadatuputi") | .installedVersion' "$work/plugins.json")
 # Lidarr writes 0.1.0 as 0.1.0.0 and 0.1.0-beta as "0.1.0.0 (beta)".
 shown=$(sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+)\.0/\1/; s/ \((.+)\)$/-\1/' <<< "$installed")
 if [ "$shown" = "$expected" ]; then
