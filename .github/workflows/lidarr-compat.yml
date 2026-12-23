@@ -138,5 +138,5 @@ jobs:
           NEW: ${{ needs.versions.outputs.new }}
           PLUGIN: ${{ needs.plugin.outputs.tested || 'the plugin could not be built' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          OPEN_ISSUE: ${{ github.event_name != 'pull_request' }}
+          OPEN_ISSUE: true # TEMPORARY: prove the issue is created; reverted in the next commit
         run: mkdir -p results && .github/scripts/report.sh results
