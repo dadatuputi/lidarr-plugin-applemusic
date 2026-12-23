@@ -98,6 +98,11 @@ version, the oldest supported version and the newest five others, then opens an 
 again the next day. Pull requests run the same tests without opening an issue; pushes to main and releases
 test only the oldest supported version. GitHub only runs the daily check from the repo's default branch.
 
+`.github/workflows/e2e.yml` takes the whole path a user takes, on Lidarr 3 and 4: install from the Plugins page,
+set up a list in the browser, sync public playlists, then failures, update and uninstall (`tests/e2e/`). It runs on
+pull requests that change the plugin. Private playlists need a personal token, so CI does not test them; run
+`tests/e2e/e2e.py private` by hand with Docker.
+
 To build locally anyway: `git submodule update --init --recursive`, then
 `dotnet build Lidarr.Plugin.AppleMusic.sln -c Release` (.NET 8 SDK).
 
