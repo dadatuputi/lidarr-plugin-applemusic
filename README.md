@@ -27,9 +27,9 @@ Settings > Import Lists > + > **Apple Music Playlist**.
 | Setting | Meaning |
 | --- | --- |
 | Playlist URLs | One or more `https://music.apple.com/<country>/playlist/<name>/pl.<id>` links. |
-| Add Items As | **Albums** (default): each song becomes the album it is on, de-duplicated. **Artists**: only the artists. |
+| Add Items As | **Albums** (default): each song becomes the album it is on, de-duplicated. **Artists**: only the artists, with each artist of a collaboration on their own (library playlists give only the combined name). |
 | Read Past 300 Songs (advanced) | On by default. See "How it reads Apple Music". |
-| Library Playlists | Optional. Names of playlists in your own library, public or private. |
+| Library Playlists | Optional. Names (or `p.` ids) of playlists in your own library, public or private. |
 | Apple Music User Token | Needed only for Library Playlists. |
 
 Suggested first run: **Monitor = None**, **Search on add = off**, then review what Lidarr matched before
@@ -41,8 +41,9 @@ Notes:
   mismatches or misses; Lidarr logs items it can't find.
 - Apple's " - Single" and " - EP" suffixes are stripped before matching. Singles and EPs are still
   skipped if your **Metadata Profile** doesn't allow them.
-- The list refreshes at most once a day.
-- If any playlist can't be read, the whole sync is skipped rather than acting on a partial list.
+- The list refreshes once a day. After a failed read Lidarr tries again sooner, waiting longer each time.
+- If any playlist can't be read in full, the whole sync is skipped rather than acting on a partial list. The one exception is a playlist of more than 5000 songs: the first 5000 are used.
+- Requests to Apple use the proxy set in Lidarr under Settings > General.
 
 ## Private library playlists
 
@@ -58,7 +59,8 @@ user token, the same token the Apple Music website uses after you sign in.
    ```
 
 3. Paste it into **Apple Music User Token** and list the playlist names under **Library Playlists**,
-   exactly as they appear in Apple Music. Test the list.
+   exactly as they appear in Apple Music. Test the list. If two playlists have the same name, the Test
+   shows their ids; enter the id of the one you want. Do the same for a name with a comma, which Lidarr splits in two.
 
 The token lasts about 6 months, and signing out of music.apple.com may end it sooner. When Apple
 rejects it, the sync fails with "Apple Music sign-in expired" (nothing is added or removed); repeat

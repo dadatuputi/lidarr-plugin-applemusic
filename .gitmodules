@@ -4,4 +4,4 @@
 [submodule "Submodules/applemusic-playlist-scraper"]
 	path = Submodules/applemusic-playlist-scraper
 	url = https://github.com/dadatuputi/applemusic-playlist-scraper.git
-	branch = claude/project-thread-qzkwbm
+	branch = main

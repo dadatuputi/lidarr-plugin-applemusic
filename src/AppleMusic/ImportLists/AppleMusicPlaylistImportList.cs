@@ -1,5 +1,6 @@
 using FluentValidation.Results;
 using NLog;
+using NzbDrone.Common.Http.Proxy;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.ImportLists;
 using NzbDrone.Core.Parser;
@@ -9,15 +10,18 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
 {
     public class AppleMusicPlaylistImportList : ImportListBase<AppleMusicPlaylistSettings>
     {
+        // For each playlist, not for the whole sync.
         private static readonly TimeSpan ReadTimeout = TimeSpan.FromMinutes(2);
 
         private readonly IPlaylistReader _reader;
 
-        public AppleMusicPlaylistImportList(IImportListStatusService importListStatusService,
+        public AppleMusicPlaylistImportList(IHttpProxySettingsProvider proxySettingsProvider,
+                                            ICreateManagedWebProxy webProxyFactory,
+                                            IImportListStatusService importListStatusService,
                                             IConfigService configService,
                                             IParsingService parsingService,
                                             Logger logger)
-            : this(new AppleMusicPlaylistReader(), importListStatusService, configService, parsingService, logger)
+            : this(new AppleMusicPlaylistReader(proxySettingsProvider, webProxyFactory), importListStatusService, configService, parsingService, logger)
         {
         }
 
@@ -59,9 +63,9 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             {
                 tracks.AddRange(playlist.Tracks);
 
-                if (playlist.Truncated)
+                if (playlist.TruncationReason != null)
                 {
-                    _logger.Warn("Apple Music playlist '{0}' was only partly read ({1} tracks): {2}", playlist.Name, playlist.Tracks.Count, playlist.TruncationReason ?? "unknown reason");
+                    _logger.Warn("Apple Music playlist '{0}' has more than the {1} tracks read: {2}", playlist.Name, playlist.Tracks.Count, playlist.TruncationReason);
                 }
 
                 _logger.Info("Apple Music playlist '{0}': {1} tracks", playlist.Name, playlist.Tracks.Count);
@@ -81,16 +85,16 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             {
                 try
                 {
-                    var playlist = Run(ct => _reader.ReadAsync(url, Settings.ReadAllPages, ct));
+                    var playlist = ReadPublic(url);
                     if (playlist.Tracks.Count == 0)
                     {
-                        failures.Add(new ValidationFailure(nameof(Settings.PlaylistUrls), $"Playlist '{playlist.Name}' has no readable tracks. Is it public?"));
+                        failures.Add(new ValidationFailure(nameof(Settings.PlaylistUrls), $"Playlist '{playlist.Name}' has no songs"));
                     }
                 }
                 catch (Exception ex)
                 {
                     _logger.Warn(ex, "Unable to read Apple Music playlist {0}", url);
-                    failures.Add(new ValidationFailure(nameof(Settings.PlaylistUrls), $"Unable to read {url}: {ex.Message}"));
+                    failures.Add(new ValidationFailure(nameof(Settings.PlaylistUrls), ex.Message));
                 }
             }
 
@@ -99,7 +103,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             {
                 try
                 {
-                    Run(ct => _reader.ReadLibraryAsync(Settings.UserToken.Trim(), names, ct));
+                    ReadLibrary(names);
                 }
                 catch (Exception ex)
                 {
@@ -112,16 +116,54 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         private List<PlaylistReadResult> ReadAll()
         {
             var results = PlaylistUrls()
-                .Select(url => Run(ct => _reader.ReadAsync(url, Settings.ReadAllPages, ct)))
+                .Select(ReadPublic)
                 .ToList();
 
             var names = LibraryPlaylistNames();
             if (names.Count > 0)
             {
-                results.AddRange(Run(ct => _reader.ReadLibraryAsync(Settings.UserToken.Trim(), names, ct)));
+                results.AddRange(ReadLibrary(names));
             }
 
             return results;
+        }
+
+        private PlaylistReadResult ReadPublic(string url) =>
+            Run(url, ct => _reader.ReadAsync(url, Settings.ReadAllPages, ct));
+
+        private List<PlaylistReadResult> ReadLibrary(List<string> names)
+        {
+            var token = Settings.UserToken.Trim();
+            var library = Run("your Apple Music library", ct => _reader.ListLibraryAsync(token, ct));
+
+            // Find every playlist before reading any, so a wrong name fails fast.
+            return names.Select(name => FindInLibrary(library, name)).ToList()
+                .Select(playlist => Run($"library playlist '{playlist.Name}'", ct => _reader.ReadLibraryPlaylistAsync(token, playlist.Id, ct)))
+                .ToList();
+        }
+
+        private static LibraryPlaylistInfo FindInLibrary(IReadOnlyList<LibraryPlaylistInfo> library, string nameOrId)
+        {
+            var matches = library.Where(p => p.Id == nameOrId).ToList();
+            if (matches.Count == 0)
+            {
+                matches = library.Where(p => string.Equals(p.Name?.Trim(), nameOrId, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+
+            if (matches.Count == 1)
+            {
+                return matches[0];
+            }
+
+            if (matches.Count > 1)
+            {
+                throw new PlaylistReadException($"Your Apple Music library has {matches.Count} playlists named '{nameOrId}'. Rename one, or enter an id instead of the name: {string.Join(", ", matches.Select(p => p.Id))}");
+            }
+
+            // Lidarr splits what is typed here at commas, so "Rock, Pop" arrives as "Rock" and "Pop".
+            var similar = library.Where(p => p.Name?.Contains(nameOrId, StringComparison.OrdinalIgnoreCase) == true).Take(5).ToList();
+            var hint = similar.Count == 0 ? string.Empty : $". For a name with a comma, enter the id instead. Similar: {string.Join("; ", similar.Select(p => $"{p.Name} = {p.Id}"))}";
+            throw new PlaylistReadException($"No playlist named '{nameOrId}' in your Apple Music library{hint}");
         }
 
         private List<string> PlaylistUrls() =>
@@ -130,10 +172,21 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         private List<string> LibraryPlaylistNames() =>
             (Settings.LibraryPlaylists ?? Enumerable.Empty<string>()).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).ToList();
 
-        private static T Run<T>(Func<CancellationToken, Task<T>> read)
+        private static T Run<T>(string what, Func<CancellationToken, Task<T>> read)
         {
             using var cts = new CancellationTokenSource(ReadTimeout);
-            return read(cts.Token).GetAwaiter().GetResult();
+            try
+            {
+                return read(cts.Token).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException ex)
+            {
+                throw new PlaylistReadException($"Unable to read {what}: Apple Music took too long to answer", ex);
+            }
+            catch (Exception ex) when (ex is not AppleMusicSignInExpiredException)
+            {
+                throw new PlaylistReadException($"Unable to read {what}: {ex.Message}", ex);
+            }
         }
     }
 }
