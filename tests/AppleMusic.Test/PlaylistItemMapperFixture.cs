@@ -38,6 +38,39 @@ namespace AppleMusic.Test
             items.Should().OnlyContain(i => i.Album == null);
         }
 
+        private static readonly PlaylistTrack[] Credits =
+        {
+            new("Song H", "Drake & Don Toliver", "Album Z", "Drake", new[] { "Drake", "Don Toliver" }),
+            new("Song I", "Ellie Goulding", "Soundtrack", "Various Artists"),
+        };
+
+        [Test]
+        public void artists_mode_uses_each_song_artist_not_the_album_artist()
+        {
+            PlaylistItemMapper.Map(Credits, AppleMusicAddItemsAs.Artists).Select(i => i.Artist)
+                .Should().Equal("Drake", "Don Toliver", "Ellie Goulding");
+        }
+
+        [Test]
+        public void albums_mode_prefers_the_album_artist()
+        {
+            PlaylistItemMapper.Map(Credits, AppleMusicAddItemsAs.Albums).Select(i => (i.Artist, i.Album))
+                .Should().Equal(("Drake", "Album Z"), ("Various Artists", "Soundtrack"));
+        }
+
+        [Test]
+        public void guest_on_one_song_does_not_list_the_album_twice()
+        {
+            var tracks = new PlaylistTrack[]
+            {
+                new("Song J", "Cardi B", "Invasion of Privacy"),
+                new("Song K", "Cardi B, Bad Bunny & J Balvin", "Invasion of Privacy", null, new[] { "Cardi B", "Bad Bunny", "J Balvin" }),
+            };
+
+            PlaylistItemMapper.Map(tracks, AppleMusicAddItemsAs.Albums).Select(i => (i.Artist, i.Album))
+                .Should().Equal(("Cardi B", "Invasion of Privacy"));
+        }
+
         [TestCase("Thriller", "Thriller")]
         [TestCase("Hello - Single", "Hello")]
         [TestCase("Something - EP", "Something")]

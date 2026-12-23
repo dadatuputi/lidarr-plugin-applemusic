@@ -36,7 +36,16 @@ namespace AppleMusic.Test
         private void GivenPlaylist(string url, params PlaylistTrack[] tracks)
         {
             _reader.Setup(r => r.ReadAsync(url, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
-                   .ReturnsAsync(new PlaylistReadResult(url, tracks, false));
+                   .ReturnsAsync(new PlaylistReadResult(url, tracks));
+        }
+
+        private void GivenLibrary(params LibraryPlaylistInfo[] playlists)
+        {
+            _settings.PlaylistUrls = Array.Empty<string>();
+            _settings.UserToken = " token ";
+            _reader.Setup(r => r.ListLibraryAsync("token", It.IsAny<CancellationToken>())).ReturnsAsync(playlists);
+            _reader.Setup(r => r.ReadLibraryPlaylistAsync("token", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                   .ReturnsAsync((string _, string id, CancellationToken _) => new PlaylistReadResult(id, new[] { new PlaylistTrack("a", "Artist", "Album of " + id) }));
         }
 
         [Test]
@@ -71,7 +80,7 @@ namespace AppleMusic.Test
             _reader.Setup(r => r.ReadAsync(Url2, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                    .ThrowsAsync(new HttpRequestException("404"));
 
-            Assert.Throws<HttpRequestException>(() => _subject.Fetch());
+            Assert.Throws<PlaylistReadException>(() => _subject.Fetch()).Message.Should().Contain(Url2).And.Contain("404");
 
             _status.Verify(s => s.RecordFailure(7, It.IsAny<TimeSpan>()), Times.Once());
             _status.Verify(s => s.RecordSuccess(It.IsAny<int>()), Times.Never());
@@ -80,15 +89,52 @@ namespace AppleMusic.Test
         [Test]
         public void fetch_includes_library_playlists_with_user_token()
         {
-            _settings.PlaylistUrls = Array.Empty<string>();
-            _settings.LibraryPlaylists = new[] { " Favorite Songs " };
-            _settings.UserToken = " token ";
-            _reader.Setup(r => r.ReadLibraryAsync("token", It.Is<IReadOnlyCollection<string>>(n => n.SequenceEqual(new[] { "Favorite Songs" })), It.IsAny<CancellationToken>()))
-                   .ReturnsAsync(new[] { new PlaylistReadResult("Favorite Songs", new[] { new PlaylistTrack("a", "Artist", "Private Album") }, false) });
+            GivenLibrary(new LibraryPlaylistInfo("p.1", "Favorite Songs"), new LibraryPlaylistInfo("p.2", "Other"));
+            _settings.LibraryPlaylists = new[] { " favorite songs " };
 
             var items = _subject.Fetch();
 
-            items.Select(i => (i.Artist, i.Album)).Should().Equal(("Artist", "Private Album"));
+            items.Select(i => (i.Artist, i.Album)).Should().Equal(("Artist", "Album of p.1"));
+        }
+
+        [Test]
+        public void same_named_library_playlists_must_be_picked_by_id()
+        {
+            GivenLibrary(new LibraryPlaylistInfo("p.1", "Chill"), new LibraryPlaylistInfo("p.2", "Chill"));
+
+            _settings.LibraryPlaylists = new[] { "Chill" };
+            _subject.Test().Errors.Should().ContainSingle(e => e.ErrorMessage.Contains("p.1, p.2"));
+
+            _settings.LibraryPlaylists = new[] { "p.2" };
+            _subject.Fetch().Select(i => i.Album).Should().Equal("Album of p.2");
+        }
+
+        [Test]
+        public void name_split_at_a_comma_gets_the_id_as_a_hint()
+        {
+            GivenLibrary(new LibraryPlaylistInfo("p.1", "Rock, Pop & Soul"), new LibraryPlaylistInfo("p.2", "Jazz"));
+            _settings.LibraryPlaylists = new[] { "Rock", "Pop & Soul" };
+
+            _subject.Test().Errors.Should().ContainSingle(e => e.ErrorMessage.Contains("Rock, Pop & Soul = p.1") && !e.ErrorMessage.Contains("Jazz"));
+        }
+
+        [Test]
+        public void slow_answer_is_reported_in_words()
+        {
+            GivenPlaylist(Url1);
+            _reader.Setup(r => r.ReadAsync(Url2, It.IsAny<bool>(), It.IsAny<CancellationToken>())).ThrowsAsync(new TaskCanceledException());
+
+            Assert.Throws<PlaylistReadException>(() => _subject.Fetch()).Message.Should().Contain("took too long");
+        }
+
+        [Test]
+        public void unknown_library_playlist_fails_before_reading_any()
+        {
+            GivenLibrary(new LibraryPlaylistInfo("p.1", "Chill"));
+            _settings.LibraryPlaylists = new[] { "Chill", "Nope" };
+
+            Assert.Throws<PlaylistReadException>(() => _subject.Fetch()).Message.Should().Contain("'Nope'");
+            _reader.Verify(r => r.ReadLibraryPlaylistAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never());
         }
 
         [Test]
@@ -98,7 +144,7 @@ namespace AppleMusic.Test
             _settings.UserToken = "token";
             GivenPlaylist(Url1);
             GivenPlaylist(Url2);
-            _reader.Setup(r => r.ReadLibraryAsync(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+            _reader.Setup(r => r.ListLibraryAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                    .ThrowsAsync(new AppleMusicSignInExpiredException(new Exception("401")));
 
             Assert.Throws<AppleMusicSignInExpiredException>(() => _subject.Fetch());

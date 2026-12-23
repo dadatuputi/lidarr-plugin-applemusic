@@ -3,7 +3,12 @@ using NzbDrone.Core.Parser.Model;
 
 namespace Lidarr.Plugin.AppleMusic.ImportLists
 {
-    public record PlaylistTrack(string Title, string Artist, string Album);
+    /// <param name="Title">Song title.</param>
+    /// <param name="Artist">Apple's display artist; a collaboration reads "A &amp; B".</param>
+    /// <param name="Album">Album title, or null if unknown.</param>
+    /// <param name="AlbumArtist">The album's artist, or null if unknown.</param>
+    /// <param name="Artists">Each artist of a collaboration, or null for one artist or if unknown.</param>
+    public record PlaylistTrack(string Title, string Artist, string Album, string AlbumArtist = null, IReadOnlyList<string> Artists = null);
 
     /// <summary>
     /// Turns a track playlist into unique Lidarr list items. Lidarr resolves the names to
@@ -21,24 +26,25 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
 
             foreach (var track in tracks)
             {
-                var artist = track.Artist?.Trim();
-                if (string.IsNullOrEmpty(artist))
-                {
-                    continue;
-                }
-
                 if (addAs == AppleMusicAddItemsAs.Artists)
                 {
-                    if (seen.Add(artist))
+                    // One item per person: Lidarr can't find an artist called "A & B".
+                    foreach (var name in track.Artists ?? new[] { track.Artist })
                     {
-                        items.Add(new ImportListItemInfo { Artist = artist });
+                        if (!string.IsNullOrWhiteSpace(name) && seen.Add(name.Trim()))
+                        {
+                            items.Add(new ImportListItemInfo { Artist = name.Trim() });
+                        }
                     }
 
                     continue;
                 }
 
+                // Lidarr finds an album by title + artist. A guest on one song is not the album's artist, so without
+                // an album artist take the first one credited, not "A & B".
+                var artist = (track.AlbumArtist ?? track.Artists?.FirstOrDefault() ?? track.Artist)?.Trim();
                 var album = CleanAlbumTitle(track.Album);
-                if (string.IsNullOrEmpty(album))
+                if (string.IsNullOrEmpty(artist) || string.IsNullOrEmpty(album))
                 {
                     continue;
                 }
