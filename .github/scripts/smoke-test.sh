@@ -4,6 +4,7 @@
 # Usage: smoke-test.sh IMAGE ZIP_DIR RESULT_JSON
 #   ZIP_DIR holds the plugin's release zips. Needs TEST_PLAYLIST (a public Apple Music playlist URL).
 # Writes {version, runtime, checks: {name: "pass"|"fail"|"skipped"}, log} and exits 1 if any check did not pass.
+# Writes nothing if the image cannot be downloaded, because that says nothing about the plugin.
 set -uo pipefail
 
 image=$1
@@ -33,13 +34,20 @@ finish() {
   jq -e 'all(.checks[]; . == "pass")' "$result" > /dev/null || exit 1
   exit 0
 }
+
+pulled=false
+for i in 1 2 3; do docker pull -q "$image" && pulled=true && break; sleep $((i * 10)); done
+if [ $pulled = false ]; then echo "::error title=Not tested::Could not download $image"; exit 1; fi
+
 trap finish EXIT
 
-for i in 1 2 3; do docker pull -q "$image" && break; sleep $((i * 10)); done
+mkdir -p "$work/config/plugins/dadatuputi/lidarr-plugin-applemusic" "$work/music"
+docker create --name "$name" -p 8686:8686 -e PUID="$(id -u)" -e PGID="$(id -g)" -e TZ=Etc/UTC \
+  -v "$work/config:/config" -v "$work/music:/music" "$image" > /dev/null
 
 # installable: System > Plugins only offers a release that has a zip named for Lidarr's own .NET version.
-runtime=$(docker run --rm --entrypoint cat "$image" /app/lidarr/bin/Lidarr.runtimeconfig.json |
-  jq -r '.runtimeOptions | (.includedFrameworks // [.framework])[] | select(.name == "Microsoft.NETCore.App") | .version | split(".")[0]')
+docker cp -q "$name:/app/lidarr/bin/Lidarr.runtimeconfig.json" "$work/runtimeconfig.json"
+runtime=$(jq -r '.runtimeOptions | (.includedFrameworks // [.framework])[] | select(.name == "Microsoft.NETCore.App") | .version | split(".")[0]' "$work/runtimeconfig.json")
 zip=$(find "$zips" -name "*net$runtime.0.zip" | head -1)
 if [ -n "$runtime" ] && [ -n "$zip" ]; then
   record installable pass "$(basename "$zip")"
@@ -49,15 +57,13 @@ else
   zip=$(find "$zips" -name '*.zip' | sort | tail -1)
 fi
 
-mkdir -p "$work/config/plugins/dadatuputi/lidarr-plugin-applemusic" "$work/music"
 unzip -qo "$zip" -d "$work/config/plugins/dadatuputi/lidarr-plugin-applemusic" || exit 1
-docker run -d --name "$name" -p 8686:8686 -e PUID="$(id -u)" -e PGID="$(id -g)" -e TZ=Etc/UTC \
-  -v "$work/config:/config" -v "$work/music:/music" "$image" > /dev/null
+docker start "$name" > /dev/null
 
-for _ in $(seq 1 90); do
+for _ in $(seq 1 360); do
   key=$(sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' "$work/config/config.xml" 2> /dev/null)
   if [ -n "$key" ] && api -f "$base/system/status" > "$work/status.json" 2> /dev/null; then break; fi
-  sleep 2
+  sleep 0.5
 done
 version=$(jq -r '.version // empty' "$work/status.json" 2> /dev/null)
 if [ -z "$version" ]; then record starts fail "Lidarr did not answer within 3 minutes with the plugin installed"; exit 1; fi
@@ -98,12 +104,12 @@ fi
 code=$(api -o "$work/save.json" -w '%{http_code}' -X POST "$base/importlist?forceSave=true" -d @"$work/list.json")
 items=""
 if [ "$code" -ge 200 ] && [ "$code" -lt 300 ]; then
-  for _ in $(seq 1 60); do
+  for _ in $(seq 1 240); do
     lidarr_log=$(docker logs "$name" 2>&1)
     items=$(grep -oE 'Processing [1-9][0-9]* list items' <<< "$lidarr_log" | head -1)
     [ -n "$items" ] && break
     grep -qE 'Error during Import List Sync|No list items to process' <<< "$lidarr_log" && break
-    sleep 2
+    sleep 0.5
   done
 fi
 if [ -n "$items" ]; then

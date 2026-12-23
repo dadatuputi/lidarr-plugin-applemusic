@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Goes first on PATH while the plugin builds. ILRepack asks `dotnet --list-runtimes` and then opens every DLL of
+# every runtime listed. GitHub's runners have about a dozen, on a slow disk, which took 40 seconds. The
+# plugin targets .NET 8, so list only the newest 8.0 runtimes. Everything else goes to the real dotnet.
+if [ "$*" = --list-runtimes ]; then
+  runtimes=$("$DOTNET_ROOT/dotnet" --list-runtimes)
+  for framework in Microsoft.AspNetCore.App Microsoft.NETCore.App; do
+    grep "^$framework 8\." <<< "$runtimes" | tail -1
+  done
+else
+  exec "$DOTNET_ROOT/dotnet" "$@"
+fi

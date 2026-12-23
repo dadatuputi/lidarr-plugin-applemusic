@@ -10,9 +10,9 @@
 # stable is alerted again, since that is when most people get it.
 #
 # Env: MIN_LIDARR_VERSION, CHANNELS (space separated: stable develop nightly), KEEP_NEWEST,
-#      GITHUB_REPOSITORY, GH_TOKEN
+#      VERSIONS (oldest: list only MIN_LIDARR_VERSION; anything else: all), GITHUB_REPOSITORY, GH_TOKEN
 # Prints, as GITHUB_OUTPUT lines:
-#   matrix=[{"version","channels":[...],"image"}]   oldest supported version plus the newest KEEP_NEWEST
+#   matrix=[{"version","channels":[...],"image"}]   oldest supported version, the newest KEEP_NEWEST and every new one
 #   new=[{"version","channel"}]                     not alerted yet, oldest first
 set -euo pipefail
 
@@ -29,17 +29,20 @@ done | sort -u)
 alerted=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?labels=lidarr-update&state=all&per_page=100" --jq '.[].body // ""' |
   { grep -oE '<!-- lidarr-update [a-z]+ [0-9.]+ -->' || true; } | awk '{print $3 ":" $4}' | sort -u | jq -Rn '[inputs]')
 
-result=$(jq -Rn --arg min "$MIN_LIDARR_VERSION" --argjson keep "$KEEP_NEWEST" --argjson alerted "$alerted" --arg image "$image" '
+result=$(jq -Rn --arg versions "${VERSIONS:-all}" --arg min "$MIN_LIDARR_VERSION" --argjson keep "$KEEP_NEWEST" --argjson alerted "$alerted" --arg image "$image" '
   def num: split(".") | map(tonumber);
   [inputs | select(. != "") | split(" ") | {channel: .[0], version: .[1]} | select((.version | num) >= ($min | num))]
   | sort_by(.version | num)
+  | map(select(.version != $min and (("\(.channel):\(.version)") as $k | $alerted | index($k) | not))) as $new
   | {
       matrix: (
         group_by(.version | num)
         | map({version: .[0].version, channels: map(.channel)})
         | map(. + {image: ($image + ":" + (if .channels | index("stable") then "" else .channels[0] + "-" end) + "version-" + .version)})
-        | if length > $keep + 1 then .[:1] + .[-$keep:] else . end),
-      new: map(select(.version != $min and (("\(.channel):\(.version)") as $k | $alerted | index($k) | not)))
+        | if $versions == "oldest" then .[:1]
+          else (.[1:] | map(.version) | .[-$keep:]) as $newest
+            | map(select(.version as $v | $v == $min or any($newest[], $new[].version; . == $v))) end),
+      new: $new
     }' <<< "$listed")
 
 # If the oldest supported version is missing, the listing is broken: say so rather than report "nothing new".
