@@ -1,0 +1,12 @@
+<Project>
+  <!-- Applies to the plugin and its tests. Lidarr's own projects use Submodules/Lidarr/src/Directory.Build.props. -->
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)'==''">Release</Configuration>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <LidarrRootDir>$(MSBuildThisFileDirectory)</LidarrRootDir>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)_temp/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <OutputPath>$(MSBuildThisFileDirectory)_temp/bin/$(Configuration)/$(MSBuildProjectName)/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+</Project>

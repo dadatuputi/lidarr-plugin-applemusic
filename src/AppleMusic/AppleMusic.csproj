@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RootNamespace>Lidarr.Plugin.AppleMusic</RootNamespace>
+    <AssemblyName>Lidarr.Plugin.AppleMusic</AssemblyName>
+    <Version Condition="'$(Version)'==''">0.1.0</Version>
+    <AssemblyVersion Condition="'$(AssemblyVersion)'==''">$(Version)</AssemblyVersion>
+    <FileVersion>$(Version)</FileVersion>
+    <InformationalVersion>$(Version)</InformationalVersion>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ILRepack.Lib.MSBuild.Task" Version="2.0.46">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <!-- Lidarr assemblies are provided by the host at runtime: compile against them, never ship them. -->
+  <ItemGroup>
+    <ProjectReference Include="../../Submodules/Lidarr/src/NzbDrone.Common/Lidarr.Common.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="../../Submodules/Lidarr/src/NzbDrone.Core/Lidarr.Core.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+  </ItemGroup>
+
+  <!-- Bundled into the plugin DLL by ILRepack. -->
+  <ItemGroup>
+    <ProjectReference Include="../../Submodules/applemusic-playlist-scraper/src/AppleMusicPlaylist/AppleMusicPlaylist.csproj" />
+    <RepackDependency Include="AppleMusicPlaylist.dll" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AppleMusic.Test" />
+  </ItemGroup>
+
+</Project>

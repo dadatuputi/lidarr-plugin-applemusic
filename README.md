@@ -1,0 +1,108 @@
+# Lidarr Apple Music plugin
+
+An import list for [Lidarr](https://lidarr.audio) that reads **public Apple Music playlists** and adds
+the albums (or artists) on them to Lidarr. Lidarr then searches your own indexers and download
+clients as usual. Apple's audio is never downloaded.
+
+Reading the playlist is done by the standalone library
+[applemusic-playlist-scraper](https://github.com/dadatuputi/applemusic-playlist-scraper), bundled into
+the plugin DLL.
+
+## Requirements
+
+- A Lidarr build with plugin support (System > Plugins exists), version 3.1.6.5079 or later.
+  Built and tested against Lidarr `v3.1.6.5079` (linuxserver `3.1.6.5079-ls47`).
+- A **public** Apple Music playlist link (Share > Copy Link), or, for private playlists in your own
+  library, an Apple Music user token (see "Private library playlists").
+
+## Install
+
+System > Plugins > paste `https://github.com/dadatuputi/lidarr-plugin-applemusic` > Install, then
+restart Lidarr.
+
+## Set up
+
+Settings > Import Lists > + > **Apple Music Playlist**.
+
+| Setting | Meaning |
+| --- | --- |
+| Playlist URLs | One or more `https://music.apple.com/<country>/playlist/<name>/pl.<id>` links. |
+| Add Items As | **Albums** (default): each song becomes the album it is on, de-duplicated. **Artists**: only the artists. |
+| Read Past 300 Songs (advanced) | On by default. See "How it reads Apple Music". |
+| Library Playlists | Optional. Names of playlists in your own library, public or private. |
+| Apple Music User Token | Needed only for Library Playlists. |
+
+Suggested first run: **Monitor = None**, **Search on add = off**, then review what Lidarr matched before
+switching to **Specific Album** and turning search on.
+
+Notes:
+
+- Lidarr matches each item by name (album title + artist, first search result). Expect a few
+  mismatches or misses; Lidarr logs items it can't find.
+- Apple's " - Single" and " - EP" suffixes are stripped before matching. Singles and EPs are still
+  skipped if your **Metadata Profile** doesn't allow them.
+- The list refreshes at most once a day.
+- If any playlist can't be read, the whole sync is skipped rather than acting on a partial list.
+
+## Private library playlists
+
+Optional. Reads playlists from your own library (including private ones) with your Apple Music
+user token, the same token the Apple Music website uses after you sign in.
+
+1. Sign in at <https://music.apple.com> in a desktop browser.
+2. On that tab, run this (paste it into the address bar as a bookmark's URL and click the bookmark, or
+   paste the part after `javascript:` into the browser console):
+
+   ```
+   javascript:(()=>{const t=MusicKit.getInstance().musicUserToken;if(!t){alert('Sign in to Apple Music first');return}navigator.clipboard.writeText(t).then(()=>alert('Apple Music user token copied'))})()
+   ```
+
+3. Paste it into **Apple Music User Token** and list the playlist names under **Library Playlists**,
+   exactly as they appear in Apple Music. Test the list.
+
+The token lasts about 6 months, and signing out of music.apple.com may end it sooner. When Apple
+rejects it, the sync fails with "Apple Music sign-in expired" (nothing is added or removed); repeat
+the steps above. Treat the token like a password: it can read your Apple Music library.
+
+Risk: this calls Apple's private web-player API with your account's token. It is outside Apple's
+terms; Apple could block it, or in theory act on the account. The plugin only reads, once a day.
+
+## How it reads Apple Music
+
+1. It loads the public playlist page from `music.apple.com`, which holds up to 300 songs.
+2. For longer playlists, it reads the rest from Apple's catalog API (`amp-api.music.apple.com`) using
+   the web player's own token, taken from the Apple Music website on each run. This is undocumented,
+   is not a token issued to this project, and may conflict with Apple's terms. Turn off
+   **Read Past 300 Songs** to only read the first 300.
+
+For public playlists no Apple account, cookies or developer key is used.
+
+## Development
+
+Everything builds in GitHub Actions; no local .NET install is needed. `.github/workflows/build.yml`:
+
+1. builds against Lidarr at the commit pinned in `Submodules/Lidarr` (tag `v3.1.6.5079`),
+2. runs the unit tests,
+3. starts a throwaway Lidarr container with the plugin installed, checks the import list appears, that
+   its Test reads a live public playlist, and that Lidarr gets the items when it syncs the list,
+4. on a `v*` tag, publishes a release with `Lidarr.Plugin.AppleMusic-v<version>.net8.0.zip` (Lidarr 3) and
+   the same build as `.net10.0.zip` (Lidarr 4), which are what Lidarr's plugin installer looks for.
+
+`.github/workflows/lidarr-compat.yml` watches for new Lidarr releases (stable and develop) once a day. When
+there is one, it runs the latest plugin release (or, before the first release, a fresh build) in the new
+version, the oldest supported version and up to four in between, then opens an issue labelled
+`lidarr-update` with the results, assigned to the repo owner. Pull requests run the same tests without
+opening an issue. GitHub only runs the daily check from the repo's default branch.
+
+To build locally anyway: `git submodule update --init --recursive`, then
+`dotnet build Lidarr.Plugin.AppleMusic.sln -c Release` (.NET 8 SDK).
+
+Layout follows [Tubifarry](https://github.com/TypNull/Tubifarry).
+
+## Disclosure
+
+This code was written with an AI assistant (Claude).
+
+## License
+
+MIT

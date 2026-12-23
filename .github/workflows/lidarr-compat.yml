@@ -1,0 +1,142 @@
+name: Lidarr compatibility
+
+# Once a day, looks for new Lidarr releases. When there is one, runs the plugin in the new version and in
+# older ones, then opens an issue (label: lidarr-update) with the results, assigned to the repo owner.
+# Nothing is tested or posted on days without a new release.
+on:
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: Which plugin to test
+        type: choice
+        options: [released, source]
+        default: released
+  # Tests this branch's plugin on every version. Results go to the run's summary; no issue is opened.
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lidarr-compat-${{ github.event.pull_request.number || 'main' }}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_NOLOGO: true
+  # Keep the same as in build.yml.
+  MIN_LIDARR_VERSION: 3.1.6.5079
+  TEST_PLAYLIST: https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb
+  # Lidarr release channels to watch. Add "nightly" to also hear about nightly builds (several a week).
+  CHANNELS: stable develop
+  # Versions to test besides the oldest supported one.
+  KEEP_NEWEST: 5
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+      new: ${{ steps.list.outputs.new }}
+      test: ${{ github.event_name != 'schedule' || steps.list.outputs.new != '[]' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: List Lidarr versions
+        id: list
+        shell: bash # turns on pipefail, so a failed listing fails the job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/lidarr-versions.sh | tee -a "$GITHUB_OUTPUT"
+
+  plugin:
+    needs: versions
+    if: needs.versions.outputs.test == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      tested: ${{ steps.pick.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # Test what people have installed: the latest release. Before the first release, or on request, build it.
+      - name: Pick the plugin to test
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANT: ${{ github.event_name == 'pull_request' && 'source' || inputs.plugin || 'released' }}
+        run: |
+          tag=""
+          if [ "$WANT" = released ]; then
+            tag=$(gh release list --limit 1 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[0].tagName // empty')
+          fi
+          if [ -n "$tag" ]; then
+            gh release download "$tag" --pattern '*.zip' --dir released
+            echo "tested=plugin release $tag" >> "$GITHUB_OUTPUT"
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tested=plugin built from commit ${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: steps.pick.outputs.released == 'true'
+        with:
+          name: plugin
+          path: released/*.zip
+
+      - uses: ./.github/actions/build-plugin
+        if: steps.pick.outputs.released != 'true'
+        with:
+          version: 0.0.${{ github.run_number }}
+          min-lidarr-version: ${{ env.MIN_LIDARR_VERSION }}
+
+  test:
+    needs: [versions, plugin]
+    name: Lidarr ${{ matrix.lidarr.version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lidarr: ${{ fromJSON(needs.versions.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin
+          path: plugin
+      - name: Run the plugin in Lidarr ${{ matrix.lidarr.version }}
+        run: .github/scripts/smoke-test.sh "${{ matrix.lidarr.image }}" plugin "result-${{ matrix.lidarr.version }}.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-${{ matrix.lidarr.version }}
+          path: result-*.json
+          overwrite: true
+
+  report:
+    needs: [versions, plugin, test]
+    # Also when tests failed: that is when the alert matters most.
+    if: ${{ !cancelled() && needs.versions.result == 'success' && needs.versions.outputs.test == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result-*
+          path: results
+      - name: Report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MATRIX: ${{ needs.versions.outputs.matrix }}
+          NEW: ${{ needs.versions.outputs.new }}
+          PLUGIN: ${{ needs.plugin.outputs.tested || 'the plugin could not be built' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OPEN_ISSUE: ${{ github.event_name != 'pull_request' }}
+        run: mkdir -p results && .github/scripts/report.sh results

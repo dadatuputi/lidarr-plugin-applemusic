@@ -1,0 +1,3 @@
+-p:NuGetAudit=false
+-p:RunAnalyzers=false
+-p:AssemblyVersion=3.1.6.5079
