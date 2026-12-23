@@ -10,50 +10,66 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
     /// <param name="Artists">Each artist of a collaboration, or null for one artist or if unknown.</param>
     public record PlaylistTrack(string Title, string Artist, string Album, string AlbumArtist = null, IReadOnlyList<string> Artists = null);
 
-    /// <summary>
-    /// Turns a track playlist into unique Lidarr list items. Lidarr resolves the names to
-    /// MusicBrainz itself (first metadata search result), so only names are emitted.
-    /// </summary>
+    /// <summary>What Apple's title says a release is: "X - Single", "X - EP", or just "X".</summary>
+    public enum ReleaseKind
+    {
+        Album,
+        EP,
+        Single
+    }
+
+    /// <param name="Artist">First artist credited.</param>
+    /// <param name="Title">Title without Apple's " - Single" or " - EP".</param>
+    /// <param name="Kind">What Apple calls it.</param>
+    public record PlaylistAlbum(string Artist, string Title, ReleaseKind Kind);
+
+    /// <summary>Turns the songs of a playlist into the unique albums or artists on it.</summary>
     public static class PlaylistItemMapper
     {
         // Apple appends " - Single" / " - EP" to release titles; MusicBrainz titles do not have it.
         private static readonly Regex ReleaseTypeSuffix = new(@"\s+-\s+(Single|EP)\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        public static List<ImportListItemInfo> Map(IEnumerable<PlaylistTrack> tracks, AppleMusicAddItemsAs addAs)
+        public static List<ImportListItemInfo> Artists(IEnumerable<PlaylistTrack> tracks)
         {
-            var items = new List<ImportListItemInfo>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            // One item per person: Lidarr can't find an artist called "A & B".
+            return tracks.SelectMany(t => t.Artists ?? new[] { t.Artist })
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Select(name => name.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(name => new ImportListItemInfo { Artist = name })
+                .ToList();
+        }
 
-            foreach (var track in tracks)
+        /// <summary>
+        /// Unique albums in playlist order. When an album and its title song's single are both there, only the album
+        /// is listed, since it has the song too.
+        /// </summary>
+        public static List<PlaylistAlbum> Albums(IEnumerable<PlaylistTrack> tracks)
+        {
+            return tracks.Select(ToAlbum)
+                .Where(a => a != null)
+                .GroupBy(a => a.Artist + "\u001f" + a.Title, StringComparer.OrdinalIgnoreCase)
+                .Select(same => same.MinBy(a => a.Kind))
+                .ToList();
+        }
+
+        private static PlaylistAlbum ToAlbum(PlaylistTrack track)
+        {
+            var artist = AlbumArtist(track)?.Trim();
+            var title = CleanAlbumTitle(track.Album);
+
+            return string.IsNullOrEmpty(artist) || string.IsNullOrEmpty(title) ? null : new PlaylistAlbum(artist, title, KindOf(track.Album));
+        }
+
+        private static ReleaseKind KindOf(string album)
+        {
+            var suffix = ReleaseTypeSuffix.Match(album);
+            if (!suffix.Success)
             {
-                if (addAs == AppleMusicAddItemsAs.Artists)
-                {
-                    // One item per person: Lidarr can't find an artist called "A & B".
-                    foreach (var name in track.Artists ?? new[] { track.Artist })
-                    {
-                        if (!string.IsNullOrWhiteSpace(name) && seen.Add(name.Trim()))
-                        {
-                            items.Add(new ImportListItemInfo { Artist = name.Trim() });
-                        }
-                    }
-
-                    continue;
-                }
-
-                var artist = AlbumArtist(track)?.Trim();
-                var album = CleanAlbumTitle(track.Album);
-                if (string.IsNullOrEmpty(artist) || string.IsNullOrEmpty(album))
-                {
-                    continue;
-                }
-
-                if (seen.Add(artist + "\u001f" + album))
-                {
-                    items.Add(new ImportListItemInfo { Artist = artist, Album = album });
-                }
+                return ReleaseKind.Album;
             }
 
-            return items;
+            return suffix.Groups[1].Value.Equals("EP", StringComparison.OrdinalIgnoreCase) ? ReleaseKind.EP : ReleaseKind.Single;
         }
 
         /// <summary>

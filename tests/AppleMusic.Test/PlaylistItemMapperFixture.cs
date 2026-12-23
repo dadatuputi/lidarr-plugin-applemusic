@@ -21,18 +21,18 @@ namespace AppleMusic.Test
         [Test]
         public void albums_are_unique_per_artist_and_album()
         {
-            var items = PlaylistItemMapper.Map(Tracks, AppleMusicAddItemsAs.Albums);
+            var items = PlaylistItemMapper.Albums(Tracks);
 
-            items.Select(i => (i.Artist, i.Album)).Should().Equal(
-                ("Artist 1", "Album X"),
-                ("Artist 1", "Other Song"),
-                ("Artist 2", "Album Y"));
+            items.Should().Equal(
+                new PlaylistAlbum("Artist 1", "Album X", ReleaseKind.Album),
+                new PlaylistAlbum("Artist 1", "Other Song", ReleaseKind.Single),
+                new PlaylistAlbum("artist 2", "album y", ReleaseKind.Album));
         }
 
         [Test]
         public void artists_mode_emits_artist_only_items()
         {
-            var items = PlaylistItemMapper.Map(Tracks, AppleMusicAddItemsAs.Artists);
+            var items = PlaylistItemMapper.Artists(Tracks);
 
             items.Select(i => i.Artist).Should().Equal("Artist 1", "Artist 2", "Artist 3");
             items.Should().OnlyContain(i => i.Album == null);
@@ -47,14 +47,14 @@ namespace AppleMusic.Test
         [Test]
         public void artists_mode_uses_each_song_artist_not_the_album_artist()
         {
-            PlaylistItemMapper.Map(Credits, AppleMusicAddItemsAs.Artists).Select(i => i.Artist)
+            PlaylistItemMapper.Artists(Credits).Select(i => i.Artist)
                 .Should().Equal("Drake", "Don Toliver", "Ellie Goulding");
         }
 
         [Test]
         public void albums_mode_prefers_the_album_artist()
         {
-            PlaylistItemMapper.Map(Credits, AppleMusicAddItemsAs.Albums).Select(i => (i.Artist, i.Album))
+            PlaylistItemMapper.Albums(Credits).Select(i => (i.Artist, i.Title))
                 .Should().Equal(("Drake", "Album Z"), ("Various Artists", "Soundtrack"));
         }
 
@@ -67,7 +67,7 @@ namespace AppleMusic.Test
                 new("Song K", "Cardi B, Bad Bunny & J Balvin", "Invasion of Privacy", null, new[] { "Cardi B", "Bad Bunny", "J Balvin" }),
             };
 
-            PlaylistItemMapper.Map(tracks, AppleMusicAddItemsAs.Albums).Select(i => (i.Artist, i.Album))
+            PlaylistItemMapper.Albums(tracks).Select(i => (i.Artist, i.Title))
                 .Should().Equal(("Cardi B", "Invasion of Privacy"));
         }
 
@@ -81,7 +81,7 @@ namespace AppleMusic.Test
                 new("September", "Earth, Wind & Fire", "The Best Of", "Earth, Wind & Fire"),
             };
 
-            PlaylistItemMapper.Map(tracks, AppleMusicAddItemsAs.Albums).Select(i => (i.Artist, i.Album))
+            PlaylistItemMapper.Albums(tracks).Select(i => (i.Artist, i.Title))
                 .Should().Equal(("Lil Baby", "Drip Harder"), ("Earth, Wind & Fire", "The Best Of"));
         }
 

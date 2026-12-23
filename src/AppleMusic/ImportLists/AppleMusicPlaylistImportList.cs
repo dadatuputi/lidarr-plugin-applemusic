@@ -1,8 +1,10 @@
 using FluentValidation.Results;
 using NLog;
+using NzbDrone.Common.Http;
 using NzbDrone.Common.Http.Proxy;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.ImportLists;
+using NzbDrone.Core.MetadataSource;
 using NzbDrone.Core.Parser;
 using NzbDrone.Core.Parser.Model;
 
@@ -13,19 +15,26 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         // For each playlist, not for the whole sync.
         private static readonly TimeSpan ReadTimeout = TimeSpan.FromMinutes(2);
 
+        // After this many failed lookups in a row the metadata server is down, and the rest would only take long to fail.
+        private const int MaxFailuresInARow = 5;
+
         private readonly IPlaylistReader _reader;
+        private readonly ILidarrMetadata _metadata;
 
         public AppleMusicPlaylistImportList(IHttpProxySettingsProvider proxySettingsProvider,
                                             ICreateManagedWebProxy webProxyFactory,
+                                            IHttpClient httpClient,
+                                            IMetadataRequestBuilder metadataRequestBuilder,
                                             IImportListStatusService importListStatusService,
                                             IConfigService configService,
                                             IParsingService parsingService,
                                             Logger logger)
-            : this(new AppleMusicPlaylistReader(proxySettingsProvider, webProxyFactory), importListStatusService, configService, parsingService, logger)
+            : this(new AppleMusicPlaylistReader(proxySettingsProvider, webProxyFactory), new LidarrMetadata(httpClient, metadataRequestBuilder), importListStatusService, configService, parsingService, logger)
         {
         }
 
         internal AppleMusicPlaylistImportList(IPlaylistReader reader,
+                                              ILidarrMetadata metadata,
                                               IImportListStatusService importListStatusService,
                                               IConfigService configService,
                                               IParsingService parsingService,
@@ -33,6 +42,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             : base(importListStatusService, configService, parsingService, logger)
         {
             _reader = reader;
+            _metadata = metadata;
         }
 
         public override string Name => "Apple Music Playlist";
@@ -44,20 +54,27 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
 
         public override IList<ImportListItemInfo> Fetch()
         {
-            var addAs = (AppleMusicAddItemsAs)Settings.AddItemsAs;
-            var tracks = new List<PlaylistTrack>();
-
-            // Any failure throws: Lidarr then skips this sync rather than acting on a partial list.
-            List<PlaylistReadResult> playlists;
+            List<ImportListItemInfo> items;
             try
             {
-                playlists = ReadAll();
+                items = FetchItems();
             }
             catch
             {
                 _importListStatusService.RecordFailure(Definition.Id);
                 throw;
             }
+
+            _importListStatusService.RecordSuccess(Definition.Id);
+
+            return CleanupListItems(items);
+        }
+
+        // A playlist that can't be read throws: Lidarr then skips this sync rather than acting on a partial list.
+        private List<ImportListItemInfo> FetchItems()
+        {
+            var tracks = new List<PlaylistTrack>();
+            var playlists = ReadAll();
 
             foreach (var playlist in playlists)
             {
@@ -71,12 +88,62 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
                 _logger.Info("Apple Music playlist '{0}': {1} tracks", playlist.Name, playlist.Tracks.Count);
             }
 
-            var items = PlaylistItemMapper.Map(tracks, addAs);
-            _logger.Info("Apple Music: {0} tracks became {1} unique {2}", tracks.Count, items.Count, addAs == AppleMusicAddItemsAs.Albums ? "albums" : "artists");
+            if ((AppleMusicAddItemsAs)Settings.AddItemsAs == AppleMusicAddItemsAs.Artists)
+            {
+                var artists = PlaylistItemMapper.Artists(tracks);
+                _logger.Info("Apple Music: {0} tracks became {1} unique artists", tracks.Count, artists.Count);
 
-            _importListStatusService.RecordSuccess(Definition.Id);
+                return artists;
+            }
 
-            return CleanupListItems(items);
+            var albums = PlaylistItemMapper.Albums(tracks);
+            _logger.Info("Apple Music: {0} tracks became {1} unique albums", tracks.Count, albums.Count);
+
+            return MatchAlbums(albums);
+        }
+
+        /// <summary>
+        /// Gives Lidarr the exact id of each album. Given only names, Lidarr adds the first result of a search that
+        /// misses many albums it does have, and then adds something else by the artist.
+        /// </summary>
+        private List<ImportListItemInfo> MatchAlbums(List<PlaylistAlbum> albums)
+        {
+            var matcher = new AlbumMatcher(_metadata);
+            var items = new List<ImportListItemInfo>();
+            var failed = 0;
+            var failedInARow = 0;
+
+            foreach (var album in albums)
+            {
+                try
+                {
+                    var item = matcher.Match(album);
+                    failedInARow = 0;
+                    if (item == null)
+                    {
+                        _logger.Info("Skipped '{0}' by '{1}': Lidarr's metadata server has no such album", album.Title, album.Artist);
+                        continue;
+                    }
+
+                    _logger.Debug("Matched '{0}' by '{1}' to {2}", album.Title, album.Artist, item.AlbumMusicBrainzId);
+                    items.Add(item);
+                }
+                catch (MetadataLookupException ex)
+                {
+                    failed++;
+                    if (++failedInARow == Math.Min(MaxFailuresInARow, albums.Count))
+                    {
+                        // Lidarr then tries again sooner than tomorrow.
+                        throw;
+                    }
+
+                    _logger.Warn("Skipped '{0}' by '{1}' until the next sync: {2}", album.Title, album.Artist, ex.Message);
+                }
+            }
+
+            _logger.Info("Apple Music: found {0} of {1} albums on Lidarr's metadata server, {2} lookups failed", items.Count, albums.Count, failed);
+
+            return items;
         }
 
         protected override void Test(List<ValidationFailure> failures)
