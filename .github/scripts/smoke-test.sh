@@ -14,7 +14,7 @@ work=$(mktemp -d)
 name=lidarr-smoke-$$
 base=http://localhost:8686/api/v1
 version="" runtime="" key=""
-checks='{"installable":"skipped","starts":"skipped","loads":"skipped","reads":"skipped","syncs":"skipped"}'
+checks='{"installable":"skipped","starts":"skipped","loads":"skipped","version":"skipped","reads":"skipped","syncs":"skipped"}'
 
 record() { # check pass|fail message
   checks=$(jq -c --arg k "$1" --arg v "$2" '.[$k] = $v' <<< "$checks")
@@ -74,6 +74,18 @@ if jq -e 'any(.[]; .implementation == "AppleMusicPlaylistImportList")' "$work/sc
   record loads pass "Lidarr offers the Apple Music Playlist import list"
 else
   record loads fail "Lidarr started but does not offer the Apple Music Playlist import list"; exit 1
+fi
+
+# version: what the Plugins page shows as installed. Lidarr only offers an update when that is lower than the latest release.
+expected=$(basename "$zip" | sed -E 's/^.*-v(.+)\.net[0-9]+\.0\.zip$/\1/')
+api "$base/system/plugins" > "$work/plugins.json"
+installed=$(jq -r '.[] | select(.owner == "dadatuputi" and .name == "lidarr-plugin-applemusic") | .installedVersion' "$work/plugins.json")
+# Lidarr writes 0.1.0 as 0.1.0.0 and 0.1.0-beta as "0.1.0.0 (beta)".
+shown=$(sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+)\.0/\1/; s/ \((.+)\)$/-\1/' <<< "$installed")
+if [ "$shown" = "$expected" ]; then
+  record version pass "the Plugins page shows $installed"
+else
+  record version fail "the Plugins page shows version '${installed:-none}' instead of $expected, so Lidarr would offer wrong updates or none"
 fi
 
 # The list form requires an existing root folder; this one lives only in the throwaway container.
