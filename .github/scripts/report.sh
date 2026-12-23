@@ -28,9 +28,9 @@ jq -r --arg plugin "$PLUGIN" --arg run "$RUN_URL" --argjson new "$NEW" '
   reverse as $rows
   | (if ($new | length) > 0 then "New Lidarr versions: " + ($new | map("**\(.version)** (\(.channel))") | join(", ")) + ".\n" else "No new Lidarr versions.\n" end),
     "Tested: \($plugin). [Full run](\($run))\n",
-    "| Lidarr | Channel | .NET | Installable | Starts | Loads | Reads playlist | Syncs | Result |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
-    ($rows[] | "| \(.version)\(if .new then " 🆕" else "" end) | \(.channels | join(", ")) | \(.runtime) | \(.checks.installable | mark) | \(.checks.starts | mark) | \(.checks.loads | mark) | \(.checks.reads | mark) | \(.checks.syncs | mark) | \(if .ok then "works" elif .tested then "**fails**" else "not tested" end) |"),
+    "| Lidarr | Channel | .NET | Installable | Starts | Loads | Version | Reads playlist | Syncs | Result |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ($rows[] | "| \(.version)\(if .new then " 🆕" else "" end) | \(.channels | join(", ")) | \(.runtime) | \(.checks.installable | mark) | \(.checks.starts | mark) | \(.checks.loads | mark) | \(.checks.version | mark) | \(.checks.reads | mark) | \(.checks.syncs | mark) | \(if .ok then "works" elif .tested then "**fails**" else "not tested" end) |"),
     "",
     (if .[0].ok or (.[0].tested | not) then empty else "> The oldest supported version (\(.[0].version)) fails too, so the cause may be Apple Music or the test itself rather than a Lidarr update.\n" end),
     (if any(.[]; .checks.installable == "fail") then "**Installable** fails when the plugin release has no zip for the .NET version that Lidarr runs on. Lidarr'"'"'s Plugins page then does not offer the plugin, even if the other checks pass.\n" else empty end),
