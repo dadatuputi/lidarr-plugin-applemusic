@@ -79,7 +79,8 @@ For public playlists no Apple account, cookies or developer key is used.
 
 ## Development
 
-Everything builds in GitHub Actions; no local .NET install is needed. `.github/workflows/build.yml`:
+Everything builds in GitHub Actions; no local .NET install is needed. `.github/workflows/build.yml`, by way of
+`lidarr-compat.yml`:
 
 1. builds against Lidarr at the commit pinned in `Submodules/Lidarr` (tag `v3.1.6.5079`),
 2. runs the unit tests,
@@ -90,9 +91,10 @@ Everything builds in GitHub Actions; no local .NET install is needed. `.github/w
 
 `.github/workflows/lidarr-compat.yml` watches for new Lidarr releases (stable and develop) once a day. When
 there is one, it runs the latest plugin release (or, before the first release, a fresh build) in the new
-version, the oldest supported version and up to four in between, then opens an issue labelled
-`lidarr-update` with the results, assigned to the repo owner. Pull requests run the same tests without
-opening an issue. GitHub only runs the daily check from the repo's default branch.
+version, the oldest supported version and the newest five others, then opens an issue labelled
+`lidarr-update` with the results, assigned to the repo owner. A version that could not be tested is tried
+again the next day. Pull requests run the same tests without opening an issue; pushes to main and releases
+test only the oldest supported version. GitHub only runs the daily check from the repo's default branch.
 
 To build locally anyway: `git submodule update --init --recursive`, then
 `dotnet build Lidarr.Plugin.AppleMusic.sln -c Release` (.NET 8 SDK).
