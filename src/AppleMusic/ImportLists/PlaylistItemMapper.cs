@@ -40,9 +40,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
                     continue;
                 }
 
-                // Lidarr finds an album by title + artist. A guest on one song is not the album's artist, so without
-                // an album artist take the first one credited, not "A & B".
-                var artist = (track.AlbumArtist ?? track.Artists?.FirstOrDefault() ?? track.Artist)?.Trim();
+                var artist = AlbumArtist(track)?.Trim();
                 var album = CleanAlbumTitle(track.Album);
                 if (string.IsNullOrEmpty(artist) || string.IsNullOrEmpty(album))
                 {
@@ -56,6 +54,20 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             }
 
             return items;
+        }
+
+        /// <summary>
+        /// The one artist to look an album up by. Songs from the web page have no album artist and songs from the API may
+        /// have "A &amp; B" there, so both come down to the first artist credited. Otherwise one album becomes two items.
+        /// </summary>
+        private static string AlbumArtist(PlaylistTrack track)
+        {
+            var first = track.Artists?.FirstOrDefault() ?? track.Artist;
+            var album = track.AlbumArtist;
+
+            return album == null || album.StartsWith(first + " & ", StringComparison.OrdinalIgnoreCase) || album.StartsWith(first + ", ", StringComparison.OrdinalIgnoreCase)
+                ? first
+                : album;
         }
 
         public static string CleanAlbumTitle(string album)
