@@ -13,6 +13,7 @@ jobs:
       matrix:
         image: [lscr.io/linuxserver/lidarr:3.1.6.5079-ls47, lscr.io/linuxserver/lidarr:develop-version-4.0.0.5292]
     steps:
+      - uses: actions/checkout@v6
       - name: Wait for the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -27,9 +28,10 @@ jobs:
         env:
           IMAGE: ${{ matrix.image }}
         run: |
-          import json, os, pathlib, subprocess, time, urllib.request
+          import json, os, pathlib, subprocess, sys, time, urllib.request
           KEY = "0123456789abcdef0123456789abcdef"  # only for the throwaway container
           URL = "https://github.com/dadatuputi/lidarr-plugin-applemusic"
+          PLAYLIST = "https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb"
           w = pathlib.Path("w").absolute(); (w / "config").mkdir(parents=True); (w / "music").mkdir()
           (w / "config/config.xml").write_text(f"<Config><ApiKey>{KEY}</ApiKey><AuthenticationMethod>External</AuthenticationMethod></Config>")
           def call(method, path, body=None):
@@ -59,17 +61,27 @@ jobs:
           s = next(s for s in call("GET", "importlist/schema") if s["implementation"] == "AppleMusicPlaylistImportList")
           call("POST", "rootfolder", {"name": "Music", "path": "/music", "defaultQualityProfileId": 1, "defaultMetadataProfileId": 1, "defaultMonitorOption": "none", "defaultNewItemMonitorOption": "none"})
           for f in s["fields"]:
-              if f["name"] == "playlistUrls": f["value"] = ["https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb"]
+              if f["name"] == "playlistUrls": f["value"] = [PLAYLIST]
           s.update(name="t", rootFolderPath="/music", qualityProfileId=1, metadataProfileId=1, enableAutomaticAdd=True, shouldMonitor="none")
           call("POST", "importlist/test", s)
           s["shouldMonitor"] = "specificAlbum"
           call("POST", "importlist", s)
-          c = call("POST", "command", {"name": "ImportListSync"})
-          for _ in range(300):
-              c = call("GET", f"command/{c['id']}")
-              if c["status"] in ("completed", "failed", "aborted"): break
-              time.sleep(2)
-          albums = [a for a in call("GET", "album") if a["monitored"]]
-          print("Sync:", c["status"], c.get("message"), "- albums monitored:", len(albums))
-          assert c["status"] == "completed" and albums, "the sync added no albums"
-          print("RESULT: v0.2.0 installed from GitHub, its Test read a live playlist, and a sync added albums")
+          sys.path.insert(0, "tests/e2e")
+          from apple_page import compare, expected_albums
+          _, expected = expected_albums(PLAYLIST)
+          def report(when):
+              albums = call("GET", "album?includeAllArtistAlbums=true")
+              found, missing, extra = compare(expected, albums)
+              print("CHECK", when, "- monitored", sum(a["monitored"] for a in albums), "- on the playlist", len(expected), "- found", len(found), "- missing", missing, "- extra", extra, flush=True)
+              return found, extra
+          time.sleep(10)
+          quiet, ticks = 0, 0
+          while quiet < 5 and ticks < 300:  # done when Lidarr has had no work for 15 seconds
+              busy = [c["name"] for c in call("GET", "command") if c["status"] in ("queued", "started")]
+              quiet = 0 if busy else quiet + 1
+              if ticks % 10 == 0: print("CHECK busy with", busy); report("while syncing")
+              ticks += 1; time.sleep(3)
+          assert quiet == 5, "Lidarr was still busy"
+          found, extra = report("when done")
+          assert not extra and len(found) > len(expected) / 2, "wrong albums"
+          print("RESULT: v0.2.0 installed from GitHub and a sync added the right albums")
