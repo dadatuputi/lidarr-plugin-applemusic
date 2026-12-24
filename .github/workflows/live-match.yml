@@ -1,0 +1,30 @@
+name: Live matching (temporary)
+on:
+  push:
+    branches: [claude/project-thread-gbm7yx]
+    paths: [.github/workflows/live-match.yml, tests/AppleMusic.Test/LiveFixture.cs]
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        playlist:
+          - us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb
+          - us/playlist/10-years-of-apple-music-top-songs/pl.c125e4b2998a4015abbe6b9ae90d5479
+          - us/playlist/ambient-chill/pl.bed492442a53481f98e98c6c4da9e01d
+          - us/playlist/electronic-chill/pl.34cf8b3ebda0416faa69cec2b6749567
+          - us/playlist/film-score-essentials/pl.3b89144df9054dc3a8502c8a74cc1686
+    steps:
+      - uses: actions/checkout@v6
+      - run: git submodule update --init --recursive --depth 1 --jobs 4
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet build Lidarr.Plugin.AppleMusic.sln -c Release -p:NuGetAudit=false -p:RunAnalyzers=false -p:RuntimeIdentifiers=linux-x64 -p:EnableRuntimePackDownload=false -p:AssemblyVersion=3.1.6.5079 -p:Version=0.0.1 | tail -3
+      - run: dotnet test Lidarr.Plugin.AppleMusic.sln -c Release --no-build --filter "FullyQualifiedName=AppleMusic.Test.LiveFixture.Run"
+        env:
+          PLAYLIST: https://music.apple.com/${{ matrix.playlist }}
