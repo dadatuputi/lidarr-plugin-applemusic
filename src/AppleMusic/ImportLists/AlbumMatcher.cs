@@ -44,8 +44,16 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         // MusicBrainz has the type in some titles: "Sparks EP", "Swallow - Single".
         private static readonly Regex TypeSuffix = new(@"(\s+-)?\s+(EP|Single)\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        private static readonly Regex Volume = new(@"\bvol\b\.?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex Part = new(@"\bpt\b\.?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        // A guest in the middle of a title: "Change the World (feat. Nicole Dash Jones) [Strings]".
+        private static readonly Regex GuestBrackets = new(@"\s*[(\[]\s*(feat|ft|featuring)\b[^()\[\]]*[)\]]", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        // "Vol. 2", "Volume II", "Pt. Two". Numbers are only read after these words: "X" or "One" alone may be a name.
+        private static readonly Regex Numbered = new(
+            @"\b((?<volume>vol(ume)?)|pt|part)\b\.?(\s*(?<number>[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten)\b)?",
+            RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture | RegexOptions.Compiled);
+
+        private static readonly string[] RomanNumbers = "I II III IV V VI VII VIII IX X XI XII XIII XIV XV XVI XVII XVIII XIX XX".Split(' ');
+        private static readonly string[] NumberWords = "one two three four five six seven eight nine ten".Split(' ');
         private static readonly Regex NameSeparator = new(@"\s*,\s+|\s+(&|x)\s+", RegexOptions.ExplicitCapture | RegexOptions.Compiled);
 
         private readonly ILidarrMetadata _metadata;
@@ -69,10 +77,15 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
                 : credited.Where(namesakes => everyoneFound || namesakes.Count == 1).SelectMany(n => n).Select(artist => new List<MetadataArtist> { artist }).ToList();
 
             // Of namesakes the first that has the album, as the server lists the likeliest first.
-            foreach (var find in new Func<PlaylistAlbum, IEnumerable<MetadataAlbum>, List<MetadataAlbum>>[] { Find, FindByEdition })
+            foreach (var find in new Func<PlaylistAlbum, MetadataArtist, List<MetadataAlbum>>[]
+            {
+                (album, artist) => Find(album, AlbumsOf(artist)),
+                (album, artist) => FindByEdition(album, AlbumsOf(artist)),
+                FindWithoutArtistName
+            })
             {
                 var perArtist = artists
-                    .Select(namesakes => namesakes.Select(artist => (Artist: artist, Albums: find(wanted, AlbumsOf(artist)))).FirstOrDefault(f => f.Albums?.Count > 0))
+                    .Select(namesakes => namesakes.Select(artist => (Artist: artist, Albums: find(wanted, artist))).FirstOrDefault(f => f.Albums?.Count > 0))
                     .Where(f => f.Artist != null)
                     .ToList();
 
@@ -239,11 +252,29 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             return hits.Where(a => a.Type == hits[0].Type && IsSame(a.Title, hits[0].Title)).ToList();
         }
 
+        /// <summary>One source may put the artist in the title: "Remixed" and "Shpongle Remixed" by Shpongle.</summary>
+        private List<MetadataAlbum> FindWithoutArtistName(PlaylistAlbum wanted, MetadataArtist artist)
+        {
+            // "Shpongle Remixed", "Late Night Tales Presents Sasha: Scene Delete", "Café del Mar by Rue du Soleil - Essential Feelings".
+            var name = new Regex(@"^(?<series>.*\b(presents|by)\s+)?" + Regex.Escape(artist.Name) + @"(\s*[:\u2013-]\s*|\s+)(?=\w)", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture);
+            string WithoutName(string title) =>
+                name.Match(title ?? string.Empty) is { Success: true } match && !OtherRecording.IsMatch(match.Groups["series"].Value) ? title[match.Length..] : title;
+
+            return Find(wanted with { Title = WithoutName(wanted.Title) }, AlbumsOf(artist).Select(a => a with { Title = WithoutName(a.Title) }));
+        }
+
         /// <summary>The title, then the title without its last brackets, and so on: "Visitor (Deluxe)", "Visitor".</summary>
         private static IEnumerable<(string Text, bool IsSoundtrack)> Titles(string title)
         {
             var isSoundtrack = false;
             yield return (title, false);
+
+            var withoutGuest = GuestBrackets.Replace(title, string.Empty);
+            if (withoutGuest.Length > 0 && withoutGuest != title)
+            {
+                title = withoutGuest;
+                yield return (title, false);
+            }
 
             while (TrailingBrackets.Match(title) is { Success: true, Index: > 0 } brackets)
             {
@@ -280,7 +311,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
 
         // Many artists have a "Greatest Hits", so a guest finds only those of various artists.
         private static bool IsCollection(MetadataAlbum album) =>
-            album.SecondaryTypes.Contains("Soundtrack") || (album.Artist.Name == VariousArtists && album.SecondaryTypes.Any(t => t is "Compilation" or "DJ-mix"));
+            album.SecondaryTypes.Contains("Soundtrack") || album.Artist.Name == VariousArtists;
 
         private static bool IsSameTitle(MetadataAlbum album, string title) =>
             IsSame(album.Title, title) || (album.Type is "EP" or "Single" && IsSame(TypeSuffix.Replace(album.Title ?? string.Empty, string.Empty), TypeSuffix.Replace(title, string.Empty)));
@@ -307,7 +338,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         private static string Plain(string text)
         {
             var plain = new StringBuilder();
-            text = Part.Replace(Volume.Replace(text ?? string.Empty, "volume"), "part");
+            text = Numbered.Replace(text ?? string.Empty, match => (match.Groups["volume"].Success ? "volume" : "part") + ToDigits(match.Groups["number"].Value));
             // Ed Sheeran's "×" is "x" at Apple.
             foreach (var c in text.Replace("&", "and").Replace('×', 'x').Normalize(NormalizationForm.FormKD))
             {
@@ -320,6 +351,12 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             }
 
             return plain.ToString();
+        }
+
+        private static string ToDigits(string number)
+        {
+            var index = Math.Max(Array.FindIndex(RomanNumbers, n => n.Equals(number, StringComparison.OrdinalIgnoreCase)), Array.FindIndex(NumberWords, n => n.Equals(number, StringComparison.OrdinalIgnoreCase)));
+            return index < 0 ? number : (index + 1).ToString(CultureInfo.InvariantCulture);
         }
 
         private static ImportListItemInfo ToItem(PlaylistAlbum wanted, MetadataArtist artist, MetadataAlbum album) => new()

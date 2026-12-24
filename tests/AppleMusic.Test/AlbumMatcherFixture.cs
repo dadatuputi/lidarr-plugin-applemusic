@@ -175,6 +175,14 @@ namespace AppleMusic.Test
         [TestCase("Never Ever (feat. Susanne Sundfør) [Edit]", "Never Ever")]
         [TestCase("Selected Ambient Works, Vol. II", "Selected Ambient Works, Volume II")]
         [TestCase("Reflective, Pt. 2", "Reflective, Part 2")]
+        [TestCase("AUM, Vol. 2", "AUM Vol.II")]
+        [TestCase("Biologica, Vol. 1 (Water)", "Biologica, Volume One (Water)")]
+        [TestCase("Reflective, Pt. IV", "Reflective, Part 4")]
+        [TestCase("Change the World (feat. Nicole Dash Jones) [Strings]", "Change The World (Strings)")]
+        [TestCase("Remixed", "Artist Remixed")]
+        [TestCase("Artist Remixes, Vol. I", "Remixes, Vol I")]
+        [TestCase("Late Night Tales Presents Artist: Scene Delete", "Scene Delete")]
+        [TestCase("Café del Mar by Artist - Essential Feelings", "Essential Feelings")]
         public void same_title_written_differently(string apple, string musicBrainz)
         {
             GivenArtist("Artist", Album("a", "Other"), Album("b", musicBrainz));
@@ -182,6 +190,14 @@ namespace AppleMusic.Test
             Match("Artist", apple).Should().Be("b");
         }
 
+        [TestCase("AUM, Vol. 2", "AUM, Vol. III")]
+        [TestCase("AUM, Vol. 1", "AUM, Vol. 11")]
+        [TestCase("AUM X", "AUM 10")]
+        [TestCase("Change the World (feat. Nicole Dash Jones) [Strings]", "Change the World")]
+        [TestCase("Artist & Friends", "Friends")]
+        [TestCase("Artist", "Remixed")]
+        [TestCase("Remixed by Artist: Scene Delete", "Scene Delete")]
+        [TestCase("A Tribute to Artist: Scene Delete", "Scene Delete")]
         [TestCase("NO ME ARREPIENTO DE SENTIR TANTO", "Ya no te creo")]
         [TestCase("1989 (Taylor's Version)", "1989")]
         [TestCase("Rein Me In (Live at London Stadium)", "Rein Me In")]
@@ -351,11 +367,15 @@ namespace AppleMusic.Test
             _metadata.Setup(m => m.SearchAlbums(It.IsAny<string>(), null)).Returns(new[]
             {
                 Album("host", "Greatest Hits", "Album", "2026-01-01", "Compilation") with { Artist = host, Everyone = new[] { host, guest } },
-                Album("various", "Party Hits", "Album", "2026-01-01", "Compilation") with { Artist = various, Everyone = new[] { various, guest } }
+                Album("various", "Party Hits", "Album", "2026-01-01", "Compilation") with { Artist = various, Everyone = new[] { various, guest } },
+                Album("untyped", "Ambient Layers") with { Artist = various, Everyone = new[] { various, guest } },
+                Album("others", "Night Layers") with { Artist = various, Everyone = new[] { various, host } }
             });
 
             Match("Sheena Easton", "Greatest Hits").Should().BeNull();
             Match("Sheena Easton", "Party Hits").Should().Be("various");
+            Match("Sheena Easton", "Ambient Layers").Should().Be("untyped");
+            Match("Sheena Easton", "Night Layers").Should().BeNull();
         }
 
         [Test]
