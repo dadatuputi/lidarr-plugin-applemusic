@@ -123,7 +123,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
                     failedInARow.Clear();
                     if (matches.Count == 0)
                     {
-                        _logger.Info("Skipped {0}: not found on Lidarr's metadata server", describe(one));
+                        _logger.Info("Skipped {0}: not found on Lidarr's metadata server, or several fit", describe(one));
                         continue;
                     }
 

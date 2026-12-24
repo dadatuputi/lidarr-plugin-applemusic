@@ -256,6 +256,13 @@ namespace AppleMusic.Test
             Match("Sofia & Lila", "Home").Should().BeNull();
             Match("Sofia", "Home").Should().Be("a");
 
+            // Unless the server credits both of them.
+            var (sofia, lila) = (new MetadataArtist("s2", "Sofia", None), new MetadataArtist("Lila", "Lila", None));
+            _metadata.Setup(m => m.SearchAlbums("Home", null)).Returns(new[] { Album("x", "Home") with { Artist = sofia, Everyone = new[] { sofia } } });
+            Match("Sofia & Lila", "Home").Should().BeNull();
+            _metadata.Setup(m => m.SearchAlbums("Home", null)).Returns(new[] { Album("a", "Home") with { Artist = sofia, Everyone = new[] { sofia, lila } } });
+            Match("Sofia & Lila", "Home").Should().Be("a");
+
             // Both have one.
             Match("Marshmello & Bastille", "Home").Should().BeNull();
             Match("Bastille & Marshmello", "Joytime").Should().Be("d");
@@ -279,6 +286,19 @@ namespace AppleMusic.Test
             Match("Composer", "Film (Original Motion Picture Score)").Should().Be("b");
             Match("Composer", "Film (Complete Motion Picture Score)").Should().BeNull();
             Match("Composer", "Film (Original Broadway Cast Recording)").Should().BeNull();
+        }
+
+        [TestCase("Show (Music from the Series, Season 3)", "Show: Music From the Series, Season 2")]
+        [TestCase("Show (Season Two: Original Series Soundtrack)", "Show")]
+        [TestCase("Film (Music from the Motion Picture, Vol. 2)", "Film: Music From the Motion Picture")]
+        [TestCase("Film (Music from the Motion Picture)", "Film: Music From the Motion Picture, Volume 2")]
+        [TestCase("Film (Original Broadway Cast Recording)", "Film")]
+        [TestCase("Film (Original Motion Picture Score)", "Film: Original Motion Picture Soundtrack")]
+        public void one_of_several_soundtracks_is_not_taken_for_another(string apple, string musicBrainz)
+        {
+            GivenArtist("Composer", Album("a", musicBrainz, "Album", "2026-01-01", "Soundtrack"));
+
+            Match("Composer", apple).Should().BeNull();
         }
 
         [Test]
