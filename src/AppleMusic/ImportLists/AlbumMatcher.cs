@@ -37,7 +37,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
 
         private static readonly Regex Volume = new(@"\bvol\b\.?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex Part = new(@"\bpt\b\.?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex NameSeparator = new(@"\s*,\s+|\s+&\s+", RegexOptions.Compiled);
+        private static readonly Regex NameSeparator = new(@"\s*,\s+|\s+(&|x)\s+", RegexOptions.ExplicitCapture | RegexOptions.Compiled);
 
         private readonly ILidarrMetadata _metadata;
         private readonly Dictionary<string, List<MetadataArtist>> _artists = new(StringComparer.OrdinalIgnoreCase);

@@ -197,6 +197,7 @@ namespace AppleMusic.Test
 
         [TestCase("Marshmello & Bastille", "Marshmello")]
         [TestCase("Bastille & Marshmello", "Marshmello")]
+        [TestCase("Marshmello x Bastille", "Marshmello")]
         [TestCase("Someone Unknown, Marshmello & Bastille", "Marshmello")]
         [TestCase("Above & Beyond & Zoë Johnston", "Above & Beyond")]
         [TestCase("anamē & Above & Beyond", "Above & Beyond")]
