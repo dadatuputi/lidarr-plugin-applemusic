@@ -248,6 +248,14 @@ namespace AppleMusic.Test
             Match("Sofia & Lila", "Home").Should().BeNull();
             _subject.MatchArtists("Sofia & Lila").Should().BeEmpty();
 
+            // Nor when there is a Lila, but only a less likely Sofia has the title.
+            GivenArtist("Lila");
+            _metadata.Setup(m => m.GetAlbums("s1")).Returns(Array.Empty<MetadataAlbum>());
+            _metadata.Setup(m => m.GetAlbums("s2")).Returns(new[] { Album("a", "Home") });
+            _subject = new AlbumMatcher(_metadata.Object);
+            Match("Sofia & Lila", "Home").Should().BeNull();
+            Match("Sofia", "Home").Should().Be("a");
+
             // Both have one.
             Match("Marshmello & Bastille", "Home").Should().BeNull();
             Match("Bastille & Marshmello", "Joytime").Should().Be("d");
@@ -270,6 +278,7 @@ namespace AppleMusic.Test
             Match("Composer", "Film (Original Soundtrack)").Should().Be("a");
             Match("Composer", "Film (Original Motion Picture Score)").Should().Be("b");
             Match("Composer", "Film (Complete Motion Picture Score)").Should().BeNull();
+            Match("Composer", "Film (Original Broadway Cast Recording)").Should().BeNull();
         }
 
         [Test]

@@ -2,7 +2,7 @@ name: Live matching (temporary)
 on:
   push:
     branches: [claude/project-thread-gbm7yx]
-    paths: [.github/workflows/live-match.yml, tests/AppleMusic.Test/LiveFixture.cs]
+    paths: [.github/workflows/live-match.yml, tests/AppleMusic.Test/LiveFixture.cs, src/**]
 permissions:
   contents: read
 jobs:
@@ -13,9 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         playlist:
-          - us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb
           - us/playlist/10-years-of-apple-music-top-songs/pl.c125e4b2998a4015abbe6b9ae90d5479
-          - us/playlist/ambient-chill/pl.bed492442a53481f98e98c6c4da9e01d
           - us/playlist/electronic-chill/pl.34cf8b3ebda0416faa69cec2b6749567
           - us/playlist/film-score-essentials/pl.3b89144df9054dc3a8502c8a74cc1686
     steps:

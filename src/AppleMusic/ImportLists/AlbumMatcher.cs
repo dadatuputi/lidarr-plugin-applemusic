@@ -30,12 +30,15 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         // A film's "Title (Original Soundtrack)" is not the album "Title".
         private static readonly Regex Soundtrack = new(@"\b(soundtrack|motion picture|cast recording|music from)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        // How MusicBrainz writes the same: "Title: Original Motion Picture Soundtrack". Not a score, which is often a second album.
-        private static readonly Regex SoundtrackSuffix = new(@":\s(?!.*\bscore\b)[^:]*\b(soundtrack|motion picture|music from)\b[^:]*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        // A score or a stage recording is often a second album next to the film's songs.
+        private static readonly Regex OtherSoundtrack = new(@"\b(score|cast)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        // How MusicBrainz writes the same: "Title: Original Motion Picture Soundtrack".
+        private static readonly Regex SoundtrackSuffix = new(@":\s(?!.*\b(score|cast)\b)[^:]*\b(soundtrack|motion picture|music from)\b[^:]*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // Even next to a word from the list above: "(Live Deluxe Edition)".
         private static readonly Regex OtherRecording = new(
-            @"\b(live|en vivo|ao vivo|en directo|concert|tour|remix(es|ed)?|acoustic|unplugged|instrumentals?|a cappella|demos?|karaoke|sessions?|sped|slowed|orchestr\w*|philharmon\w*|symphon\w*|piano)\b",
+            @"\b(live|en vivo|ao vivo|en directo|concert|tour|remix(es|ed)?|acoustic|unplugged|instrumentals?|a cappella|demos?|karaoke|sessions?|sped|slowed|chopped|screwed|stripped|commentary|orchestr\w*|philharmon\w*|symphon\w*|piano)\b",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // MusicBrainz has the type in some titles: "Sparks EP", "Swallow - Single".
@@ -60,8 +63,10 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         {
             var (credited, everyoneFound) = CreditedArtists(wanted.Artist);
 
-            // If the server does not know all of "Sofia & Lila", that may be a band, and one of many people named Sofia is no help.
-            var artists = everyoneFound ? credited : credited.Where(namesakes => namesakes.Count == 1).ToList();
+            // "Sofia & Lila" may be a duo that the server does not know, and somewhere among the Sofias one has this title. So
+            // take only the likeliest Sofia, and if there is no Lila, only a Sofia without namesakes.
+            var artists = credited.Count == 1 && everyoneFound ? credited
+                : credited.Where(namesakes => everyoneFound || namesakes.Count == 1).Select(namesakes => namesakes.Take(1).ToList()).ToList();
 
             // Of namesakes the first that has the album, as the server lists the likeliest first.
             foreach (var find in new Func<PlaylistAlbum, IEnumerable<MetadataAlbum>, List<MetadataAlbum>>[] { Find, FindByEdition })
@@ -251,7 +256,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
 
         private static bool IsSameSoundtrack(MetadataAlbum album, string title, string fullTitle) =>
             album.SecondaryTypes.Contains("Soundtrack")
-            && (IsSameTitle(album, title) || (!fullTitle.Contains("score", StringComparison.OrdinalIgnoreCase) && IsSame(SoundtrackSuffix.Replace(album.Title ?? string.Empty, string.Empty), title)));
+            && (IsSameTitle(album, title) || (!OtherSoundtrack.IsMatch(fullTitle) && IsSame(SoundtrackSuffix.Replace(album.Title ?? string.Empty, string.Empty), title)));
 
         private static bool IsNamed(MetadataArtist artist, string name) =>
             artist.Aliases.Prepend(artist.Name).Any(n => IsSame(WithoutThe(n), WithoutThe(name)));
