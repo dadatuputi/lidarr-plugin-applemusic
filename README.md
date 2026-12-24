@@ -44,8 +44,13 @@ Notes:
 - Albums are matched by looking through the artist's releases on Lidarr's own metadata server, and Lidarr gets
   the exact id of each. An album that isn't there is skipped, not replaced by something similar, and is
   tried again at the next sync. Lidarr's log names each one skipped.
+- Library playlists give joint names such as "Artist A & Artist B". The plugin looks up the whole name first, then each
+  artist in it.
+- If two of an artist's albums fit equally well (several with the same title), the plugin skips it rather than guess.
+- A song on a compilation or soundtrack is matched to it only when Lidarr's metadata server lists the artist on it.
 - A single is only matched to a single or EP, and an album never to a single. A deluxe edition counts as its album.
-- Artists (with **Add Items As** set to Artists) are still matched by name only, so expect a few namesakes.
+- With **Add Items As** set to Artists, artists are matched by exact name only, so expect a few namesakes. One that isn't
+  on Lidarr's metadata server is skipped.
 - The list refreshes once a day. After a failed read Lidarr tries again sooner, waiting longer each time.
 - If any playlist can't be read in full, the whole sync is skipped rather than acting on a partial list. The one exception is a playlist of more than 5000 songs: the first 5000 are used.
 - Requests to Apple use the proxy set in Lidarr under Settings > General.
@@ -93,15 +98,16 @@ Everything builds in GitHub Actions; no local .NET install is needed. `.github/w
 2. runs the unit tests,
 3. starts a throwaway Lidarr container with the plugin installed, checks the import list appears, that
    its Test reads a live public playlist, and that Lidarr gets the items when it syncs the list,
-4. on a `v*` tag, publishes a release with `Lidarr.Plugin.AppleMusic-v<version>.net8.0.zip` (Lidarr 3) and
+4. on a tag like `v1.2.3` on `main`, publishes a release with `Lidarr.Plugin.AppleMusic-v<version>.net8.0.zip` (Lidarr 3) and
    the same build as `.net10.0.zip` (Lidarr 4), which are what Lidarr's plugin installer looks for.
 
 `.github/workflows/lidarr-compat.yml` watches for new Lidarr releases (stable and develop) once a day. When
 there is one, it runs the latest plugin release (or, before the first release, a fresh build) in the new
 version, the oldest supported version and the newest five others, then opens an issue labelled
-`lidarr-update` with the results, assigned to the repo owner. A version that could not be tested is tried
-again the next day. Pull requests run the same tests without opening an issue; pushes to main and releases
-test only the oldest supported version. GitHub only runs the daily check from the repo's default branch.
+`lidarr-update` with the results, assigned to the repo owner. A version without a clear result (it could not be tested, or
+the oldest supported version failed too) is tried again the next day. Pull requests run the same tests without opening an issue; pushes to main and releases
+test only the oldest supported version. GitHub only runs the daily check from the repo's default branch, and pauses it
+after 60 days without activity in the repo. If it stops, turn it on again in the Actions tab.
 
 `.github/workflows/e2e.yml` takes the whole path a user takes, on Lidarr 3 and 4: install from the Plugins page,
 set up a list in the browser, sync public playlists, then failures, update and uninstall (`tests/e2e/`). It runs on

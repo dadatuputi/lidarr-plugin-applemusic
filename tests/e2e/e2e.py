@@ -5,7 +5,7 @@
   e2e.py private IMAGE ZIP_DIR OUT_DIR   a private playlist named "Lidarr E2E Test" (or $PRIVATE_PLAYLIST) in the
                                          library of $APPLE_MUSIC_USER_TOKEN. Run by hand; CI has no token.
 
-Needs MIN_LIDARR_VERSION. ZIP_DIR holds the plugin's release zips. OUT_DIR gets summary.md and, for "public", screenshots.
+ZIP_DIR holds the plugin's release zips. OUT_DIR gets summary.md and, for "public", screenshots.
 The private run prints counts only: no song, album, artist or playlist id, and never Lidarr's log.
 """
 import os
@@ -18,7 +18,7 @@ import traceback
 from apple_page import compare, expected_albums
 from lidarr import IMPLEMENTATION, Lidarr, OWNER, REPO, REPO_URL, field
 
-MIN_LIDARR = os.environ["MIN_LIDARR_VERSION"]
+MIN_LIDARR = re.search(r"AssemblyVersion=(\S+)", (pathlib.Path(__file__).parents[2] / "Directory.Build.rsp").read_text())[1]
 # Apple-curated public playlists.
 SHORT = "https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb"
 LONG = "https://music.apple.com/us/playlist/10-years-of-apple-music-top-songs/pl.c125e4b2998a4015abbe6b9ae90d5479"
