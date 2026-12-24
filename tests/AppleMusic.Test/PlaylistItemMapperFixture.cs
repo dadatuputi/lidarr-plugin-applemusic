@@ -30,6 +30,18 @@ namespace AppleMusic.Test
         }
 
         [Test]
+        public void notes_if_the_song_named_like_the_album_is_there()
+        {
+            PlaylistItemMapper.Albums(new PlaylistTrack[]
+                {
+                    new("harbour", "Lila", "Harbour"),
+                    new("Tide", "Lila", "Harbour"),
+                    new("Tide", "Lila", "Lighthouse"),
+                })
+                .Select(a => (a.Title, a.HasTitleSong)).Should().Equal(("Harbour", true), ("Lighthouse", false));
+        }
+
+        [Test]
         public void artists_are_unique()
         {
             PlaylistItemMapper.Artists(Tracks).Should().Equal("Artist 1", "Artist 2", "Artist 3");

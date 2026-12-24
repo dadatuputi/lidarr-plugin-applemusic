@@ -101,8 +101,36 @@ namespace AppleMusic.Test
             Match("Ella Langley", "Dandelion", ReleaseKind.Single).Should().Be("single");
         }
 
+        [TestCase(ReleaseKind.Album, "Single")]
+        [TestCase(ReleaseKind.Single, "Album")]
+        public void title_song_is_found_when_the_sources_disagree_on_what_is_a_single(ReleaseKind apple, string musicBrainz)
+        {
+            GivenArtist("Lila", Album("a", "Harbour", musicBrainz), Album("b", "Harbour (Night remix)", musicBrainz));
+
+            _subject.Match(new PlaylistAlbum("Lila", "Harbour", apple) { HasTitleSong = true }).AlbumMusicBrainzId.Should().Be("a");
+            _subject.Match(new PlaylistAlbum("Lila & Sofia", "Harbour", apple) { HasTitleSong = true }).AlbumMusicBrainzId.Should().Be("a");
+            _subject.Match(new PlaylistAlbum("Lila", "Harbour", apple)).Should().BeNull();
+        }
+
         [Test]
-        public void single_is_never_added_for_an_album()
+        public void type_is_only_ignored_for_an_artist_without_namesakes()
+        {
+            _metadata.Setup(m => m.SearchArtists("Lila")).Returns(new[] { new MetadataArtist("one", "Lila", None), new MetadataArtist("two", "Lila", None) });
+            _metadata.Setup(m => m.GetAlbums("two")).Returns(new[] { Album("a", "Harbour", "Single") });
+
+            _subject.Match(new PlaylistAlbum("Lila", "Harbour", ReleaseKind.Album) { HasTitleSong = true }).Should().BeNull();
+        }
+
+        [Test]
+        public void release_of_the_right_type_comes_first()
+        {
+            GivenArtist("Lila", Album("single", "Harbour", "Single"), Album("ep", "Harbour EP", "EP"));
+
+            _subject.Match(new PlaylistAlbum("Lila", "Harbour", ReleaseKind.Album) { HasTitleSong = true }).AlbumMusicBrainzId.Should().Be("ep");
+        }
+
+        [Test]
+        public void single_is_not_added_for_an_album_without_its_title_song()
         {
             GivenArtist("Noah Kahan", Album("single", "The Great Divide", "Single"));
 

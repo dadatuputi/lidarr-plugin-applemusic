@@ -92,8 +92,31 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
                     && a.Everyone.Any(e => IsNamed(e, wanted.Artist) || artists.Any(namesakes => namesakes.Any(n => n.Id == e.Id)))));
             }
 
+            if (found.Count == 0 && wanted.HasTitleSong && OtherKind(wanted.Kind) is { } kind)
+            {
+                // Without the type, a namesake's release of this title fits as well, so only artists without namesakes are looked at.
+                var perArtist = artists
+                    .Where(namesakes => namesakes.Count == 1)
+                    .Select(namesakes => (Artist: namesakes[0], Albums: Find(wanted with { Kind = kind }, AlbumsOf(namesakes[0]))))
+                    .Where(f => f.Albums.Count > 0)
+                    .ToList();
+
+                return perArtist.SelectMany(f => f.Albums).DistinctBy(a => a.Id).Count() == 1 ? ToItem(wanted, perArtist[0].Artist, perArtist[0].Albums[0]) : null;
+            }
+
             return found.Count == 1 ? ToItem(wanted, found[0].Artist, found[0]) : null;
         }
+
+        /// <summary>
+        /// Apple and MusicBrainz sometimes disagree on what is a single. If the playlist has the song that both are named after,
+        /// the other kind has that song too.
+        /// </summary>
+        private static ReleaseKind? OtherKind(ReleaseKind kind) => kind switch
+        {
+            ReleaseKind.Album => ReleaseKind.Single,
+            ReleaseKind.Single => ReleaseKind.Album,
+            _ => null
+        };
 
         /// <summary>The artists that this name stands for: one, or each of a collaboration. None if the server does not have them all.</summary>
         /// <exception cref="MetadataLookupException">The server did not answer.</exception>

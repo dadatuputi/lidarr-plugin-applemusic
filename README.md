@@ -52,7 +52,9 @@ Notes:
 - A song on someone else's soundtrack, or on a compilation by various artists, is matched to it when Lidarr's metadata
   server lists the song's artist on it. Lidarr then adds the album's own artist, such as the
   composer or Various Artists.
-- A single is only matched to a single or EP, and an album never to a single. A deluxe edition counts as its album.
+- A single is matched to a single or EP, and an album to an album or EP. Only if there is none, and the playlist has the
+  song that the release is named after, an album is matched to the single of that name or the other way round, as Apple and
+  MusicBrainz sometimes disagree on which it is. A deluxe edition counts as its album.
 - With **Add Items As** set to Artists, artists are matched by name or alias only, so expect a few namesakes. One that isn't
   on Lidarr's metadata server is skipped, and so is a joint name when any artist in it isn't.
 - The list refreshes once a day. After a failed read Lidarr tries again sooner, waiting longer each time.
