@@ -54,7 +54,8 @@ Notes:
   composer or Various Artists.
 - A single is matched to a single or EP, and an album to an album or EP. Only if there is none, and the playlist has the
   song that the release is named after, an album is matched to the single of that name or the other way round, as Apple and
-  MusicBrainz sometimes disagree on which it is. A deluxe edition counts as its album.
+  MusicBrainz sometimes disagree on which it is. The artist must then be the only one of that name. A deluxe
+  edition counts as its album.
 - With **Add Items As** set to Artists, artists are matched by name or alias only, so expect a few namesakes. One that isn't
   on Lidarr's metadata server is skipped, and so is a joint name when any artist in it isn't.
 - The list refreshes once a day. After a failed read Lidarr tries again sooner, waiting longer each time.

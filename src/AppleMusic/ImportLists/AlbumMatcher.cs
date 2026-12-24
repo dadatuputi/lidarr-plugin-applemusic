@@ -95,9 +95,11 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             if (found.Count == 0 && wanted.HasTitleSong && OtherKind(wanted.Kind) is { } kind)
             {
                 // Without the type, a namesake's release of this title fits as well, so only artists without namesakes are looked at.
-                var perArtist = artists
+                // A live or remix album has another recording, unless Apple's title says that it is one.
+                var perArtist = credited
                     .Where(namesakes => namesakes.Count == 1)
-                    .Select(namesakes => (Artist: namesakes[0], Albums: Find(wanted with { Kind = kind }, AlbumsOf(namesakes[0]))))
+                    .Select(namesakes => (Artist: namesakes[0], Albums: Find(wanted with { Kind = kind },
+                        AlbumsOf(namesakes[0]).Where(a => a.SecondaryTypes.Count == 0 || OtherRecording.IsMatch(wanted.Title)))))
                     .Where(f => f.Albums.Count > 0)
                     .ToList();
 
@@ -109,7 +111,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
 
         /// <summary>
         /// Apple and MusicBrainz sometimes disagree on what is a single. If the playlist has the song that both are named after,
-        /// the other kind has that song too.
+        /// the other kind almost always has that song too.
         /// </summary>
         private static ReleaseKind? OtherKind(ReleaseKind kind) => kind switch
         {
@@ -260,7 +262,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
 
         /// <summary>
         /// How well a MusicBrainz type fits what Apple calls the release, best first, or null if it can't be the same one.
-        /// The two draw the line between single and EP differently, but neither calls a single an album.
+        /// The two draw the line between single and EP differently, and rarely call a single an album (see OtherKind).
         /// </summary>
         private static int? TypeRank(ReleaseKind wanted, string type) => (wanted, type) switch
         {

@@ -118,7 +118,23 @@ namespace AppleMusic.Test
             _metadata.Setup(m => m.SearchArtists("Lila")).Returns(new[] { new MetadataArtist("one", "Lila", None), new MetadataArtist("two", "Lila", None) });
             _metadata.Setup(m => m.GetAlbums("two")).Returns(new[] { Album("a", "Harbour", "Single") });
 
+            GivenArtist("Sofia");
+
             _subject.Match(new PlaylistAlbum("Lila", "Harbour", ReleaseKind.Album) { HasTitleSong = true }).Should().BeNull();
+            _subject.Match(new PlaylistAlbum("Lila & Sofia", "Harbour", ReleaseKind.Album) { HasTitleSong = true }).Should().BeNull();
+        }
+
+        [TestCase("Harbour", "Album", "Live", null)]
+        [TestCase("Harbour", "Album", "Compilation", null)]
+        [TestCase("Harbour (Night Remix)", "Single", "Remix", "a")]
+        public void type_is_only_ignored_for_the_same_recording(string title, string type, string secondary, string expected)
+        {
+            GivenArtist("Lila", Album("a", title, type, "2026-01-01", secondary));
+            var apple = type == "Album" ? ReleaseKind.Single : ReleaseKind.Album;
+
+            var match = _subject.Match(new PlaylistAlbum("Lila", title, apple) { HasTitleSong = true });
+
+            (match?.AlbumMusicBrainzId).Should().Be(expected);
         }
 
         [Test]
