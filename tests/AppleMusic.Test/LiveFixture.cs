@@ -48,6 +48,8 @@ namespace AppleMusic.Test
             }
         }
 
+        private static void Say(string line) => File.AppendAllText(Environment.GetEnvironmentVariable("LIVE_OUT"), line + "\n");
+
         [Test]
         public void Run()
         {
@@ -64,7 +66,7 @@ namespace AppleMusic.Test
             var recorder = new Recorder(new LidarrMetadata(http.Object, builder.Object));
             var reader = new AppleMusicPlaylistReader(Mock.Of<IHttpProxySettingsProvider>(), Mock.Of<ICreateManagedWebProxy>());
             var tracks = reader.ReadAsync(Environment.GetEnvironmentVariable("PLAYLIST"), true, CancellationToken.None).GetAwaiter().GetResult().Tracks.ToList();
-            TestContext.Progress.WriteLine($"TRACKS {tracks.Count}");
+            Say($"TRACKS {tracks.Count}");
             var truth = new Dictionary<string, string>();
 
             foreach (var mode in new[] { "page", "library" })
@@ -82,19 +84,19 @@ namespace AppleMusic.Test
                     try
                     {
                         var m = matcher.Match(a);
-                        if (m == null) { TestContext.Progress.WriteLine($"SKIP {mode}|{a.Artist}|{a.Title}|{a.Kind}"); continue; }
+                        if (m == null) { Say($"SKIP {mode}|{a.Artist}|{a.Title}|{a.Kind}"); continue; }
                         found++;
                         if (isJoint) jointFound++;
                         paths[recorder.Last] = paths.GetValueOrDefault(recorder.Last) + 1;
                         var line = $"{a.Artist}|{a.Title}|{a.Kind} -> {recorder.Names[m.ArtistMusicBrainzId]}|{recorder.Names[m.AlbumMusicBrainzId]}|{recorder.Last}";
                         if (mode == "page") truth[a.Title.ToLowerInvariant() + a.Kind] = truth.GetValueOrDefault(a.Title.ToLowerInvariant() + a.Kind) + m.AlbumMusicBrainzId;
-                        else if (truth.TryGetValue(a.Title.ToLowerInvariant() + a.Kind, out var t) && !t.Contains(m.AlbumMusicBrainzId)) TestContext.Progress.WriteLine($"DIFFERS {line}");
-                        TestContext.Progress.WriteLine($"MATCH {mode}|{line}");
+                        else if (truth.TryGetValue(a.Title.ToLowerInvariant() + a.Kind, out var t) && !t.Contains(m.AlbumMusicBrainzId)) Say($"DIFFERS {line}");
+                        Say($"MATCH {mode}|{line}");
                     }
                     catch (MetadataLookupException) { failed++; }
                 }
-                TestContext.Progress.WriteLine($"TOTAL {mode}: {found} of {albums.Count}, joint {jointFound} of {joint}, failed {failed}, paths {string.Join(", ", paths.Select(p => p.Key + "=" + p.Value))}");
-                TestContext.Progress.WriteLine("STATS " + string.Join(", ", recorder.Stats.Select(s => $"{s.Key}: {s.Value.N} calls {s.Value.S:0}s failed {s.Value.Failed}")));
+                Say($"TOTAL {mode}: {found} of {albums.Count}, joint {jointFound} of {joint}, failed {failed}, paths {string.Join(", ", paths.Select(p => p.Key + "=" + p.Value))}");
+                Say("STATS " + string.Join(", ", recorder.Stats.Select(s => $"{s.Key}: {s.Value.N} calls {s.Value.S:0}s failed {s.Value.Failed}")));
             }
         }
     }
