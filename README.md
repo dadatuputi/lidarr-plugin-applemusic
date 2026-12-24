@@ -45,12 +45,14 @@ Notes:
   the exact id of each. An album that isn't there is skipped, not replaced by something similar, and is
   tried again at the next sync. Lidarr's log names each one skipped.
 - Library playlists give joint names such as "Artist A & Artist B". The plugin looks up the whole name first, then each
-  artist in it.
-- If two of an artist's albums fit equally well (several with the same title), the plugin skips it rather than guess.
-- A song on a compilation or soundtrack is matched to it only when Lidarr's metadata server lists the artist on it.
+  artist in it. If the server doesn't know everyone in it, an artist who shares a name with others is not used.
+- If several of an artist's albums fit equally well (all with the same title), the plugin skips them rather than guess. Of
+  two artists with the same name, it takes the first that has the album.
+- A song on someone else's soundtrack, or on a compilation by various artists, is matched to it when Lidarr's metadata
+  server lists the song's artist on it. Lidarr then adds the album's own artist, such as the composer.
 - A single is only matched to a single or EP, and an album never to a single. A deluxe edition counts as its album.
 - With **Add Items As** set to Artists, artists are matched by exact name only, so expect a few namesakes. One that isn't
-  on Lidarr's metadata server is skipped.
+  on Lidarr's metadata server is skipped, and so is a joint name when any artist in it isn't.
 - The list refreshes once a day. After a failed read Lidarr tries again sooner, waiting longer each time.
 - If any playlist can't be read in full, the whole sync is skipped rather than acting on a partial list. The one exception is a playlist of more than 5000 songs: the first 5000 are used.
 - Requests to Apple use the proxy set in Lidarr under Settings > General.

@@ -123,6 +123,8 @@ namespace AppleMusic.Test
         [TestCase("Visitor (Deluxe Version) [2026 Remaster]", "Visitor")]
         [TestCase("1989 (Taylor's Version) [Deluxe]", "1989 (Taylor’s version)")]
         [TestCase("Rock & Roll", "Rock and Roll")]
+        [TestCase("Love ❤️", "Love ❤")]
+        [TestCase("Disco (Reissue)", "Disco")]
         [TestCase("÷ (Deluxe)", "÷")]
         [TestCase("x (Deluxe Edition)", "×")]
         [TestCase("アルバム", "アルバム")]
@@ -149,6 +151,13 @@ namespace AppleMusic.Test
         [TestCase("की", "का")]
         [TestCase("÷", "=")]
         [TestCase("(Deluxe)", "")]
+        [TestCase("Disco (En Vivo Deluxe)", "Disco")]
+        [TestCase("Disco (with the Royal Philharmonic Orchestra)", "Disco")]
+        [TestCase("Disco (Piano Edition)", "Disco")]
+        [TestCase("Disco (10th Anniversary Concert)", "Disco")]
+        [TestCase("Disco (2018)", "Disco")]
+        [TestCase("Disco (Original Motion Picture Soundtrack)", "Disco")]
+        [TestCase("❤️", "☀️")]
         public void different_album_is_not_a_match(string apple, string musicBrainz)
         {
             GivenArtist("Artist", Album("a", musicBrainz));
@@ -193,6 +202,12 @@ namespace AppleMusic.Test
             Match("Weezer", "Weezer").Should().BeNull();
             Match("Weezer", "Weezer (Deluxe Edition)").Should().BeNull();
             Match("Weezer", "Weezer (Green Album)").Should().Be("green");
+
+            // Nor by a search that has only one of them, nor by an edition that both have.
+            _metadata.Setup(m => m.SearchAlbums(It.IsAny<string>(), "Weezer")).Returns(new[] { Album("green", "Weezer") with { Artist = new MetadataArtist("Weezer", "Weezer", None) } });
+            _metadata.Setup(m => m.GetEditionTitles(It.IsAny<string>())).Returns(new[] { "Weezer (Anthology)" });
+            Match("Weezer", "Weezer").Should().BeNull();
+            Match("Weezer", "Weezer (Anthology)").Should().BeNull();
         }
 
         [TestCase("Marshmello & Bastille", "Marshmello")]
@@ -219,6 +234,66 @@ namespace AppleMusic.Test
             Match("Above & Beyond", "Home").Should().BeNull();
             _subject.MatchArtists("Above & Beyond").Select(i => i.ArtistMusicBrainzId).Should().Equal("Above & Beyond");
             _subject.MatchArtists("Above & Beyond & Beyond").Select(i => i.ArtistMusicBrainzId).Should().Equal("Above & Beyond", "Beyond");
+        }
+
+        [Test]
+        public void joint_name_is_not_guessed_at()
+        {
+            _metadata.Setup(m => m.SearchArtists("Sofia")).Returns(new[] { new MetadataArtist("s1", "Sofia", None), new MetadataArtist("s2", "Sofia", None) });
+            _metadata.Setup(m => m.GetAlbums("s1")).Returns(new[] { Album("a", "Home") });
+            GivenArtist("Marshmello", Album("b", "Home"), Album("d", "Joytime"));
+            GivenArtist("Bastille", Album("c", "Home"));
+
+            // Lila is unknown, so this may be a band, and Sofia is a common name.
+            Match("Sofia & Lila", "Home").Should().BeNull();
+            _subject.MatchArtists("Sofia & Lila").Should().BeEmpty();
+
+            // Both have one.
+            Match("Marshmello & Bastille", "Home").Should().BeNull();
+            Match("Bastille & Marshmello", "Joytime").Should().Be("d");
+        }
+
+        [Test]
+        public void soundtrack_wins_over_a_studio_album_of_the_same_name()
+        {
+            GivenArtist("Artist", Album("studio", "Title"), Album("film", "Title", "Album", "2026-01-01", "Soundtrack"));
+
+            Match("Artist", "Title (Original Motion Picture Soundtrack)").Should().Be("film");
+            Match("Artist", "Title").Should().Be("studio");
+        }
+
+        [Test]
+        public void soundtrack_is_worded_differently_but_a_score_is_another_album()
+        {
+            GivenArtist("Composer", Album("a", "Film: Music From the Motion Picture", "Album", "2026-01-01", "Soundtrack"), Album("b", "Film: Original Motion Picture Score", "Album", "2026-01-01", "Soundtrack"));
+
+            Match("Composer", "Film (Original Soundtrack)").Should().Be("a");
+            Match("Composer", "Film (Original Motion Picture Score)").Should().Be("b");
+            Match("Composer", "Film (Complete Motion Picture Score)").Should().BeNull();
+        }
+
+        [Test]
+        public void guest_finds_a_compilation_only_of_various_artists()
+        {
+            var guest = new MetadataArtist("g", "Sheena Easton", None);
+            var host = new MetadataArtist("h", "Kenny Rogers", None);
+            var various = new MetadataArtist("v", "Various Artists", None);
+            _metadata.Setup(m => m.SearchAlbums(It.IsAny<string>(), null)).Returns(new[]
+            {
+                Album("host", "Greatest Hits", "Album", "2026-01-01", "Compilation") with { Artist = host, Everyone = new[] { host, guest } },
+                Album("various", "Party Hits", "Album", "2026-01-01", "Compilation") with { Artist = various, Everyone = new[] { various, guest } }
+            });
+
+            Match("Sheena Easton", "Greatest Hits").Should().BeNull();
+            Match("Sheena Easton", "Party Hits").Should().Be("various");
+        }
+
+        [Test]
+        public void release_without_a_title_is_passed_over()
+        {
+            GivenArtist("Artist", Album("a", null, "EP"), Album("b", "Voyages", "EP"));
+
+            Match("Artist", "Voyages", ReleaseKind.EP).Should().Be("b");
         }
 
         [Test]

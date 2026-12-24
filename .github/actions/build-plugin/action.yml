@@ -22,7 +22,7 @@ runs:
 
     # Directory.Build.rsp (named here because the newest .NET SDK does not pick it up by itself for a solution):
     # NuGetAudit/RunAnalyzers: Lidarr treats audit warnings in its own dependencies as errors; not ours to fix.
-    # AssemblyVersion: the oldest Lidarr we support, kept on the same version as the Submodules/Lidarr pin. Lidarr's
+    # AssemblyVersion: the oldest Lidarr we support, kept on the same version as the Submodules/Lidarr pin and the image in e2e.yml. Lidarr's
     # projects default to 10.0.0.*, and a host running 3.1.x refuses a plugin compiled against a newer Lidarr.Core.
     # (Global, so it also sets the plugin's AssemblyVersion; the plugin's own version is InformationalVersion.)
     # RuntimeIdentifiers/EnableRuntimePackDownload: Lidarr's projects otherwise download the .NET runtime for all

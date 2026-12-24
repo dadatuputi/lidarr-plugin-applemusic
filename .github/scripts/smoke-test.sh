@@ -4,7 +4,7 @@
 # Usage: smoke-test.sh IMAGE ZIP_DIR RESULT_JSON
 #   ZIP_DIR holds the plugin's release zips. Needs TEST_PLAYLIST (a public Apple Music playlist URL).
 # Writes {version, runtime, checks: {name: "pass"|"fail"|"skipped"}, log} and exits 1 if any check did not pass.
-# Writes nothing if the image cannot be downloaded or started, because that says nothing about the plugin.
+# Writes nothing if the image cannot be downloaded or its container not started, because that says nothing about the plugin.
 set -uo pipefail
 
 image=$1
@@ -58,7 +58,8 @@ else
 fi
 
 unzip -qo "$zip" -d "$work/config/plugins/dadatuputi/lidarr-plugin-applemusic" || exit 1
-docker start "$name" > /dev/null
+docker start "$name" > /dev/null ||
+  { trap - EXIT; docker rm -f "$name" > /dev/null 2>&1; echo "::error title=Not tested::Could not start a container from $image"; exit 1; }
 
 for _ in $(seq 1 360); do
   key=$(sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' "$work/config/config.xml" 2> /dev/null)

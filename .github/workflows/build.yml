@@ -46,7 +46,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MIN_LIDARR_VERSION: ${{ needs.test.outputs.min-lidarr-version }}
         run: |
-          # Only publish what is on main, where every change has been reviewed and tested on all these versions.
+          # Guards against tagging a commit that never reached main.
           status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
           if [ "$status" != identical ] && [ "$status" != behind ]; then
             echo "::error::$GITHUB_REF_NAME is not on main"; exit 1
