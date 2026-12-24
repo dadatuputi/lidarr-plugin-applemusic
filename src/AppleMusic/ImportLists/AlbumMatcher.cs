@@ -17,12 +17,36 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         private const int MaxArtists = 10;
         private const int MaxEditionLookups = 3;
 
+        // The longest band name with separators in it to look for in a joint credit: "Earth, Wind & Fire".
+        private const int MaxNameParts = 3;
+
         private static readonly Regex TrailingBrackets = new(@"\s*[(\[][^()\[\]]*[)\]]\s*$", RegexOptions.Compiled);
 
-        // Brackets that name another recording, so the title without them is another album. "(Deluxe Version)" is not one.
-        private static readonly Regex OtherRecording = new(
-            @"\b(live|remix(es|ed)?|acoustic|unplugged|instrumentals?|a cappella|demos?|karaoke|sessions?|sped|slowed)\b|^(?!.*\b(deluxe|expanded|bonus|remaster(ed)?|edition|anniversary|explicit|clean)\b).*\bversion\b",
+        // Brackets that name an edition or a guest. Any other, such as "(Live)" or "(Part II)", may name another album.
+        private static readonly Regex SameRecording = new(
+            @"\b(deluxe|expanded|bonus|remaster\w*|reissue|edition|anniversary|explicit|clean)\b|^\s*[(\[]\s*((feat|ft|featuring|with)\b.*|((radio|single) )?edit|dj mix)\s*[)\]]",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        // "Original Motion Picture Soundtrack" and the like, in brackets at Apple ("Title (Music from the HBO Series)") and after a
+        // colon at MusicBrainz ("Title: Music From the Motion Picture"). Any other word may tell apart two of one film or series:
+        // "Season 2", "Limited Event Series", "Original Broadway Cast Recording".
+        private const string SoundtrackWords =
+            @"(\b(the|a|an|and|by|from|inspired|music|original|soundtrack|motion|picture|film|movie|television|tv|series|hbo|netflix|amazon|miramax)\b\W*)+$";
+
+        private static readonly Regex SoundtrackBrackets = new(@"^\W*" + SoundtrackWords.Replace("(the|", "(score|the|"), RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex SoundtrackSuffix = new(@":\s" + SoundtrackWords, RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        // Even next to a word from the list above: "(Live Deluxe Edition)".
+        private static readonly Regex OtherRecording = new(
+            @"\b(live|en vivo|ao vivo|en directo|concert|tour(?! edition)|remix(es|ed)?|acoustic|unplugged|instrumentals?|a cappella|demos?|karaoke|sessions?|sped|slowed|chopped|screwed|stripped|commentary|soundtrack|motion picture|cast|orchestr\w*|philharmon\w*|symphon\w*|piano)\b",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        // MusicBrainz has the type in some titles: "Sparks EP", "Swallow - Single".
+        private static readonly Regex TypeSuffix = new(@"(\s+-)?\s+(EP|Single)\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex Volume = new(@"\bvol\b\.?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex Part = new(@"\bpt\b\.?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex NameSeparator = new(@"\s*,\s+|\s+(&|x)\s+", RegexOptions.ExplicitCapture | RegexOptions.Compiled);
 
         private readonly ILidarrMetadata _metadata;
         private readonly Dictionary<string, List<MetadataArtist>> _artists = new(StringComparer.OrdinalIgnoreCase);
@@ -33,30 +57,93 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             _metadata = metadata;
         }
 
-        /// <returns>The album with its ids, or null if the server does not have it.</returns>
+        /// <returns>The album with its ids, or null if the server does not have it or has several that fit.</returns>
         /// <exception cref="MetadataLookupException">The server did not answer.</exception>
         public ImportListItemInfo Match(PlaylistAlbum wanted)
         {
-            var artists = ArtistsNamed(wanted.Artist);
-            foreach (var artist in artists)
-            {
-                if (Find(wanted, AlbumsOf(artist)) is { } album)
-                {
-                    return ToItem(wanted, artist, album);
-                }
-            }
+            var (credited, everyoneFound) = CreditedArtists(wanted.Artist);
 
-            foreach (var artist in artists)
+            // "Sofia & Lila" may be a duo that the server does not know, and some other Sofia may have this title. So only one album
+            // may fit among all the Sofias and Lilas, and if there is no Lila, only a Sofia without namesakes is looked at.
+            var artists = credited.Count == 1 && everyoneFound ? credited
+                : credited.Where(namesakes => everyoneFound || namesakes.Count == 1).SelectMany(n => n).Select(artist => new List<MetadataArtist> { artist }).ToList();
+
+            // Of namesakes the first that has the album, as the server lists the likeliest first.
+            foreach (var find in new Func<PlaylistAlbum, IEnumerable<MetadataAlbum>, List<MetadataAlbum>>[] { Find, FindByEdition })
             {
-                if (FindByEdition(wanted, AlbumsOf(artist)) is { } album)
+                var perArtist = artists
+                    .Select(namesakes => namesakes.Select(artist => (Artist: artist, Albums: find(wanted, AlbumsOf(artist)))).FirstOrDefault(f => f.Albums?.Count > 0))
+                    .Where(f => f.Artist != null)
+                    .ToList();
+
+                if (perArtist.Count > 0)
                 {
-                    return ToItem(wanted, artist, album);
+                    return perArtist.SelectMany(f => f.Albums).DistinctBy(a => a.Id).Count() == 1 ? ToItem(wanted, perArtist[0].Artist, perArtist[0].Albums[0]) : null;
                 }
             }
 
             // The artist search may have missed the artist.
-            var results = _metadata.SearchAlbums(wanted.Title, wanted.Artist).Where(a => a.Artist != null && IsNamed(a.Artist, wanted.Artist));
-            return Find(wanted, results) is { } found ? ToItem(wanted, found.Artist, found) : null;
+            var found = Find(wanted, _metadata.SearchAlbums(wanted.Title, wanted.Artist).Where(a => a.Artist != null && IsNamed(a.Artist, wanted.Artist)));
+
+            // An artist who is on a soundtrack or a compilation of someone else, which is all that Apple says about it.
+            if (found.Count == 0)
+            {
+                found = Find(wanted, _metadata.SearchAlbums(wanted.Title, null).Where(a => a.Artist != null && IsCollection(a)
+                    && a.Everyone.Any(e => IsNamed(e, wanted.Artist) || artists.Any(namesakes => namesakes.Any(n => n.Id == e.Id)))));
+            }
+
+            return found.Count == 1 ? ToItem(wanted, found[0].Artist, found[0]) : null;
+        }
+
+        /// <summary>The artists that this name stands for: one, or each of a collaboration. None if the server does not have them all.</summary>
+        /// <exception cref="MetadataLookupException">The server did not answer.</exception>
+        public List<ImportListItemInfo> MatchArtists(string name)
+        {
+            var (credited, everyoneFound) = CreditedArtists(name);
+            return credited
+                .Where(_ => everyoneFound)
+                .Select(namesakes => new ImportListItemInfo { Artist = namesakes[0].Name, ArtistMusicBrainzId = namesakes[0].Id })
+                .ToList();
+        }
+
+        /// <summary>
+        /// Everyone credited in a name, each as a list of namesakes. A library playlist has only "Above &amp; Beyond &amp; Zoë
+        /// Johnston", which does not say where one name ends. So the longest names that the server knows are used.
+        /// </summary>
+        private (List<List<MetadataArtist>> Credited, bool EveryoneFound) CreditedArtists(string name)
+        {
+            var credited = new List<List<MetadataArtist>>();
+            var everyoneFound = true;
+
+            var whole = ArtistsNamed(name);
+            if (whole.Count > 0)
+            {
+                credited.Add(whole);
+                return (credited, true);
+            }
+
+            var separators = NameSeparator.Matches(name);
+            for (var first = 0; first <= separators.Count && separators.Count > 0;)
+            {
+                var start = first == 0 ? 0 : separators[first - 1].Index + separators[first - 1].Length;
+                var next = first + 1;
+                var known = false;
+                for (var last = Math.Min(first + MaxNameParts - 1, separators.Count); last >= first && !known; last--)
+                {
+                    var end = last == separators.Count ? name.Length : separators[last].Index;
+                    if (ArtistsNamed(name[start..end]) is { Count: > 0 } artists)
+                    {
+                        credited.Add(artists);
+                        next = last + 1;
+                        known = true;
+                    }
+                }
+
+                everyoneFound &= known;
+                first = next;
+            }
+
+            return (credited, everyoneFound);
         }
 
         private List<MetadataArtist> ArtistsNamed(string name)
@@ -90,45 +177,61 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             return albums;
         }
 
-        private static MetadataAlbum Find(PlaylistAlbum wanted, IEnumerable<MetadataAlbum> albums)
+        /// <returns>The albums that fit best: none, one, or several that nothing here tells apart ("Weezer").</returns>
+        private static List<MetadataAlbum> Find(PlaylistAlbum wanted, IEnumerable<MetadataAlbum> albums)
         {
             var candidates = albums.Where(a => TypeRank(wanted.Kind, a.Type) != null).ToList();
 
-            return Titles(wanted.Title)
+            var best = Titles(wanted.Title)
                 .Select(title => candidates
-                    .Where(a => IsSame(a.Title, title))
-                    .OrderBy(a => TypeRank(wanted.Kind, a.Type))
-                    .ThenBy(a => a.SecondaryTypes.Count)
-                    .ThenByDescending(a => a.ReleaseDate ?? DateTime.MinValue)
-                    .FirstOrDefault())
-                .FirstOrDefault(a => a != null);
+                    .Where(a => title.IsSoundtrack ? IsSameSoundtrack(a, title.Text, wanted.Title) : IsSameTitle(a, title.Text))
+                    .GroupBy(a => (Type: TypeRank(wanted.Kind, a.Type), a.SecondaryTypes.Count))
+                    .MinBy(same => same.Key)?
+                    .OrderByDescending(a => a.ReleaseDate ?? DateTime.MinValue)
+                    .ToList())
+                .FirstOrDefault(same => same != null) ?? new List<MetadataAlbum>();
+
+            // Singles are often listed again for a new version or guest. The newest is the likeliest.
+            return wanted.Kind == ReleaseKind.Album ? best : best.Take(1).ToList();
         }
 
         /// <summary>
         /// MusicBrainz files "The Great Divide: The Last Of The Bugs" as an edition of "The Great Divide". The editions
         /// must have the full title, or any longer title would match.
         /// </summary>
-        private MetadataAlbum FindByEdition(PlaylistAlbum wanted, IEnumerable<MetadataAlbum> albums)
+        private List<MetadataAlbum> FindByEdition(PlaylistAlbum wanted, IEnumerable<MetadataAlbum> albums)
         {
             var title = Plain(wanted.Title);
 
-            return albums
+            var hits = albums
                 .Where(a => TypeRank(wanted.Kind, a.Type) != null && Plain(a.Title) is { Length: > 0 } start && title.StartsWith(start, StringComparison.Ordinal))
                 .OrderByDescending(a => a.Title.Length)
                 .ThenBy(a => TypeRank(wanted.Kind, a.Type))
                 .Take(MaxEditionLookups)
-                .FirstOrDefault(a => _metadata.GetEditionTitles(a.Id).Any(t => IsSame(t, wanted.Title)));
+                .Where(a => _metadata.GetEditionTitles(a.Id).Any(edition => Titles(wanted.Title).Any(t => IsSame(edition, t.Text) && !IsSame(a.Title, t.Text))))
+                .ToList();
+
+            return hits.Where(a => a.Type == hits[0].Type && IsSame(a.Title, hits[0].Title)).ToList();
         }
 
         /// <summary>The title, then the title without its last brackets, and so on: "Visitor (Deluxe)", "Visitor".</summary>
-        private static IEnumerable<string> Titles(string title)
+        private static IEnumerable<(string Text, bool IsSoundtrack)> Titles(string title)
         {
-            yield return title;
+            var isSoundtrack = false;
+            yield return (title, false);
 
-            while (TrailingBrackets.Match(title) is { Success: true, Index: > 0 } brackets && !OtherRecording.IsMatch(brackets.Value))
+            while (TrailingBrackets.Match(title) is { Success: true, Index: > 0 } brackets)
             {
+                // A film's "Title (Original Soundtrack)" is not the album "Title".
+                var namesSoundtrack = SoundtrackBrackets.IsMatch(brackets.Value);
+                if (!namesSoundtrack && (!SameRecording.IsMatch(brackets.Value) || OtherRecording.IsMatch(brackets.Value)))
+                {
+                    yield break;
+                }
+
+                isSoundtrack |= namesSoundtrack;
                 title = title[..brackets.Index];
-                yield return title;
+                yield return (title, isSoundtrack);
             }
         }
 
@@ -150,6 +253,17 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             _ => 3
         };
 
+        // Many artists have a "Greatest Hits", so a guest finds only those of various artists.
+        private static bool IsCollection(MetadataAlbum album) =>
+            album.SecondaryTypes.Contains("Soundtrack") || (album.Artist.Name == VariousArtists && album.SecondaryTypes.Any(t => t is "Compilation" or "DJ-mix"));
+
+        private static bool IsSameTitle(MetadataAlbum album, string title) =>
+            IsSame(album.Title, title) || (album.Type is "EP" or "Single" && IsSame(TypeSuffix.Replace(album.Title ?? string.Empty, string.Empty), TypeSuffix.Replace(title, string.Empty)));
+
+        private static bool IsSameSoundtrack(MetadataAlbum album, string title, string fullTitle) =>
+            album.SecondaryTypes.Contains("Soundtrack")
+            && (IsSameTitle(album, title) || (!fullTitle.Contains("score", StringComparison.OrdinalIgnoreCase) && IsSame(SoundtrackSuffix.Replace(album.Title ?? string.Empty, string.Empty), title)));
+
         private static bool IsNamed(MetadataArtist artist, string name) =>
             artist.Aliases.Prepend(artist.Name).Any(n => IsSame(WithoutThe(n), WithoutThe(name)));
 
@@ -164,14 +278,17 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             return plain.Length == 0 ? string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase) : plain == Plain(b);
         }
 
-        /// <summary>Lower-case letters and digits only, without accents: the two sources punctuate differently.</summary>
+        /// <summary>Lower-case letters and digits only, without accents: the two sources punctuate and abbreviate differently.</summary>
         private static string Plain(string text)
         {
             var plain = new StringBuilder();
+            text = Part.Replace(Volume.Replace(text ?? string.Empty, "volume"), "part");
             // Ed Sheeran's "×" is "x" at Apple.
-            foreach (var c in (text ?? string.Empty).Replace("&", "and").Replace('×', 'x').Normalize(NormalizationForm.FormKD))
+            foreach (var c in text.Replace("&", "and").Replace('×', 'x').Normalize(NormalizationForm.FormKD))
             {
-                if (char.IsLetterOrDigit(c))
+                // U+0300 to U+036F are the accents of Latin, Greek and Cyrillic. In other scripts such marks are vowels.
+                // U+FE00 to U+FE0F only choose between an emoji's looks.
+                if (char.IsLetterOrDigit(c) || (c is > '\u036F' and not (>= '\uFE00' and <= '\uFE0F') && char.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark))
                 {
                     plain.Append(char.ToLower(c, CultureInfo.InvariantCulture));
                 }

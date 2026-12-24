@@ -33,18 +33,19 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             OrEmpty(Get<List<ArtistJson>>("search", ("type", "artist"), ("query", Query(name)))).Select(ToArtist).ToList();
 
         public IReadOnlyList<MetadataAlbum> GetAlbums(string artistId) =>
-            OrEmpty(Get<ArtistJson>("artist/" + artistId)?.Albums).Select(a => ToAlbum(a)).ToList();
+            OrEmpty(Get<ArtistJson>("artist/" + artistId)?.Albums).Select(ToAlbum).ToList();
 
         public IReadOnlyList<MetadataAlbum> SearchAlbums(string title, string artist) =>
             OrEmpty(Get<List<AlbumJson>>("search", ("type", "album"), ("query", Query(title)), ("artist", Query(artist)), ("includeTracks", "1")))
-                .Select(a => ToAlbum(a, OrEmpty(a.Artists).Where(p => p.Id == a.ArtistId).Select(ToArtist).FirstOrDefault()))
+                .Select(a => (Album: a, Everyone: OrEmpty(a.Artists).Select(ToArtist).ToList()))
+                .Select(a => ToAlbum(a.Album) with { Artist = a.Everyone.Find(p => p.Id == a.Album.ArtistId), Everyone = a.Everyone })
                 .ToList();
 
         public IReadOnlyList<string> GetEditionTitles(string albumId) =>
             OrEmpty(Get<AlbumJson>("album/" + albumId)?.Releases).Select(r => r.Title).ToList();
 
         // Lidarr sends its searches in lower case too.
-        private static string Query(string text) => text.Trim().ToLowerInvariant();
+        private static string Query(string text) => text?.Trim().ToLowerInvariant();
 
         /// <returns>The answer, or null if the server knows no such thing.</returns>
         private T Get<T>(string route, params (string Name, string Value)[] query)
@@ -56,7 +57,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
                 try
                 {
                     var builder = _requestBuilder.GetRequestBuilder().Create().SetSegment("route", route);
-                    foreach (var (name, value) in query)
+                    foreach (var (name, value) in query.Where(q => q.Value != null))
                     {
                         builder.AddQueryParam(name, value);
                     }
@@ -97,8 +98,8 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
 
         private static MetadataArtist ToArtist(ArtistJson a) => new(a.Id, a.ArtistName, a.ArtistAliases ?? new List<string>());
 
-        private static MetadataAlbum ToAlbum(AlbumJson a, MetadataArtist artist = null) =>
-            new(a.Id, a.Title, a.Type, a.SecondaryTypes ?? new List<string>(), a.ReleaseDate, artist);
+        private static MetadataAlbum ToAlbum(AlbumJson a) =>
+            new(a.Id, a.Title, a.Type, a.SecondaryTypes ?? new List<string>(), a.ReleaseDate);
 
         private class ArtistJson
         {

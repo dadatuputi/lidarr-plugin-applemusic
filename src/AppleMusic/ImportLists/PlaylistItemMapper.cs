@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using NzbDrone.Core.Parser.Model;
 
 namespace Lidarr.Plugin.AppleMusic.ImportLists
 {
@@ -29,14 +28,13 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         // Apple appends " - Single" / " - EP" to release titles; MusicBrainz titles do not have it.
         private static readonly Regex ReleaseTypeSuffix = new(@"\s+-\s+(Single|EP)\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        public static List<ImportListItemInfo> Artists(IEnumerable<PlaylistTrack> tracks)
+        /// <summary>Unique artist names in playlist order, each artist of a collaboration on their own where Apple says who they are.</summary>
+        public static List<string> Artists(IEnumerable<PlaylistTrack> tracks)
         {
-            // One item per person: Lidarr can't find an artist called "A & B".
             return tracks.SelectMany(t => t.Artists ?? new[] { t.Artist })
                 .Where(name => !string.IsNullOrWhiteSpace(name))
                 .Select(name => name.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Select(name => new ImportListItemInfo { Artist = name })
                 .ToList();
         }
 

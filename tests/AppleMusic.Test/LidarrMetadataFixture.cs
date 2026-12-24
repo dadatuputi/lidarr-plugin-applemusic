@@ -59,6 +59,17 @@ namespace AppleMusic.Test
             _urls.Should().Equal("https://metadata.test/search?type=album&query=iceman&artist=drake&includeTracks=1");
             album.Artist.Id.Should().Be("a");
             album.Artist.Aliases.Should().Equal("Drizzy");
+            album.Everyone.Select(a => a.Name).Should().Equal("Guest", "Drake");
+        }
+
+        [Test]
+        public void album_search_without_an_artist_asks_for_anyone()
+        {
+            GivenAnswers((HttpStatusCode.OK, "[]"));
+
+            _subject.SearchAlbums("ICEMAN", null).Should().BeEmpty();
+
+            _urls.Should().Equal("https://metadata.test/search?type=album&query=iceman&includeTracks=1");
         }
 
         [Test]

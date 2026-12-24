@@ -4,7 +4,7 @@
 # Usage: smoke-test.sh IMAGE ZIP_DIR RESULT_JSON
 #   ZIP_DIR holds the plugin's release zips. Needs TEST_PLAYLIST (a public Apple Music playlist URL).
 # Writes {version, runtime, checks: {name: "pass"|"fail"|"skipped"}, log} and exits 1 if any check did not pass.
-# Writes nothing if the image cannot be downloaded, because that says nothing about the plugin.
+# Writes nothing if the image cannot be downloaded or its container not started, because that says nothing about the plugin.
 set -uo pipefail
 
 image=$1
@@ -39,11 +39,11 @@ pulled=false
 for i in 1 2 3; do docker pull -q "$image" && pulled=true && break; sleep $((i * 10)); done
 if [ $pulled = false ]; then echo "::error title=Not tested::Could not download $image"; exit 1; fi
 
-trap finish EXIT
-
 mkdir -p "$work/config/plugins/dadatuputi/lidarr-plugin-applemusic" "$work/music"
 docker create --name "$name" -p 8686:8686 -e PUID="$(id -u)" -e PGID="$(id -g)" -e TZ=Etc/UTC \
-  -v "$work/config:/config" -v "$work/music:/music" "$image" > /dev/null
+  -v "$work/config:/config" -v "$work/music:/music" "$image" > /dev/null ||
+  { echo "::error title=Not tested::Could not create a container from $image"; exit 1; }
+trap finish EXIT
 
 # installable: System > Plugins only offers a release that has a zip named for Lidarr's own .NET version.
 docker cp -q "$name:/app/lidarr/bin/Lidarr.runtimeconfig.json" "$work/runtimeconfig.json"
@@ -58,7 +58,8 @@ else
 fi
 
 unzip -qo "$zip" -d "$work/config/plugins/dadatuputi/lidarr-plugin-applemusic" || exit 1
-docker start "$name" > /dev/null
+docker start "$name" > /dev/null ||
+  { trap - EXIT; docker rm -f "$name" > /dev/null 2>&1; echo "::error title=Not tested::Could not start a container from $image"; exit 1; }
 
 for _ in $(seq 1 360); do
   key=$(sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' "$work/config/config.xml" 2> /dev/null)

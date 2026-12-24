@@ -1,12 +1,12 @@
 name: Build
 
 # Builds the plugin, runs its unit tests and runs it in real Lidarr versions, all through lidarr-compat.yml. Pull
-# requests test every version; main and releases test the oldest supported one. Tags v* then publish a release that
+# requests test the oldest supported version, the newest five and any new one; main and releases test the oldest supported one. Tags like v1.2.3 then publish a release that
 # Lidarr's System > Plugins page can install from this repo's URL.
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
     paths-ignore: ["**.md", LICENSE] # GitHub ignores this for tags
   pull_request:
     paths-ignore: ["**.md", LICENSE]
@@ -38,7 +38,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: plugin
       - name: Publish release
@@ -46,8 +46,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MIN_LIDARR_VERSION: ${{ needs.test.outputs.min-lidarr-version }}
         run: |
+          # Guards against tagging a commit that never reached main.
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+          if [ "$status" != identical ] && [ "$status" != behind ]; then
+            echo "::error::$GITHUB_REF_NAME is not on main"; exit 1
+          fi
           # Lidarr reads "Minimum Lidarr Version" from the release body and needs a *.net8.0.zip (Lidarr 3) or *.net10.0.zip (Lidarr 4) asset
           # on a release that targets main.
-          gh release create "$GITHUB_REF_NAME" *.zip --repo "$GITHUB_REPOSITORY" --target main \
+          gh release create "$GITHUB_REF_NAME" *.zip --repo "$GITHUB_REPOSITORY" --target main --verify-tag \
             --title "$GITHUB_REF_NAME" \
             --notes "Minimum Lidarr Version: ${MIN_LIDARR_VERSION}"

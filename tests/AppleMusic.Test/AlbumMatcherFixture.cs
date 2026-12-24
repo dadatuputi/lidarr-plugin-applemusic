@@ -123,9 +123,14 @@ namespace AppleMusic.Test
         [TestCase("Visitor (Deluxe Version) [2026 Remaster]", "Visitor")]
         [TestCase("1989 (Taylor's Version) [Deluxe]", "1989 (Taylor’s version)")]
         [TestCase("Rock & Roll", "Rock and Roll")]
+        [TestCase("Love ❤️", "Love ❤")]
+        [TestCase("Disco (Reissue)", "Disco")]
         [TestCase("÷ (Deluxe)", "÷")]
         [TestCase("x (Deluxe Edition)", "×")]
         [TestCase("アルバム", "アルバム")]
+        [TestCase("Never Ever (feat. Susanne Sundfør) [Edit]", "Never Ever")]
+        [TestCase("Selected Ambient Works, Vol. II", "Selected Ambient Works, Volume II")]
+        [TestCase("Reflective, Pt. 2", "Reflective, Part 2")]
         public void same_title_written_differently(string apple, string musicBrainz)
         {
             GivenArtist("Artist", Album("a", "Other"), Album("b", musicBrainz));
@@ -137,8 +142,22 @@ namespace AppleMusic.Test
         [TestCase("1989 (Taylor's Version)", "1989")]
         [TestCase("Rein Me In (Live at London Stadium)", "Rein Me In")]
         [TestCase("Dracula (Remixes)", "Dracula")]
+        [TestCase("Disco (En Vivo)", "Disco")]
+        [TestCase("Disco (Part II)", "Disco")]
+        [TestCase("Disco (Reimagined)", "Disco")]
+        [TestCase("Disco (Someone Edit)", "Disco")]
+        [TestCase("Disco (Live Deluxe Edition)", "Disco")]
+        [TestCase("ハハ", "パパ")]
+        [TestCase("की", "का")]
         [TestCase("÷", "=")]
         [TestCase("(Deluxe)", "")]
+        [TestCase("Disco (En Vivo Deluxe)", "Disco")]
+        [TestCase("Disco (with the Royal Philharmonic Orchestra)", "Disco")]
+        [TestCase("Disco (Piano Edition)", "Disco")]
+        [TestCase("Disco (10th Anniversary Concert)", "Disco")]
+        [TestCase("Disco (2018)", "Disco")]
+        [TestCase("Disco (Original Motion Picture Soundtrack)", "Disco")]
+        [TestCase("❤️", "☀️")]
         public void different_album_is_not_a_match(string apple, string musicBrainz)
         {
             GivenArtist("Artist", Album("a", musicBrainz));
@@ -162,6 +181,163 @@ namespace AppleMusic.Test
 
             Match("Noah Kahan", "The Great Divide: The Last Of The Bugs").Should().Be("album");
             Match("Noah Kahan", "The Great Divide: Live in Boston").Should().BeNull();
+        }
+
+        [TestCase("Voyages EP", "EP")]
+        [TestCase("Voyages - Single", "Single")]
+        public void type_in_a_musicbrainz_title_does_not_matter(string title, string type)
+        {
+            GivenArtist("Artist", Album("a", title, type));
+
+            Match("Artist", "Voyages", ReleaseKind.EP).Should().Be("a");
+        }
+
+        [Test]
+        public void several_albums_of_one_name_are_not_guessed_at()
+        {
+            GivenArtist("Weezer", Album("blue", "Weezer", "Album", "1994-05-10"), Album("green", "Weezer", "Album", "2001-05-15"));
+            _metadata.Setup(m => m.GetEditionTitles("blue")).Returns(new[] { "Weezer" });
+            _metadata.Setup(m => m.GetEditionTitles("green")).Returns(new[] { "Weezer", "Weezer (Green Album)" });
+
+            Match("Weezer", "Weezer").Should().BeNull();
+            Match("Weezer", "Weezer (Deluxe Edition)").Should().BeNull();
+            Match("Weezer", "Weezer (Green Album)").Should().Be("green");
+
+            // Nor by a search that has only one of them, nor by an edition that both have.
+            _metadata.Setup(m => m.SearchAlbums(It.IsAny<string>(), "Weezer")).Returns(new[] { Album("green", "Weezer") with { Artist = new MetadataArtist("Weezer", "Weezer", None) } });
+            _metadata.Setup(m => m.GetEditionTitles(It.IsAny<string>())).Returns(new[] { "Weezer (Anthology)" });
+            Match("Weezer", "Weezer").Should().BeNull();
+            Match("Weezer", "Weezer (Anthology)").Should().BeNull();
+        }
+
+        [TestCase("Marshmello & Bastille", "Marshmello")]
+        [TestCase("Bastille & Marshmello", "Marshmello")]
+        [TestCase("Marshmello x Bastille", "Marshmello")]
+        [TestCase("Someone Unknown, Marshmello & Bastille", "Marshmello")]
+        [TestCase("Above & Beyond & Zoë Johnston", "Above & Beyond")]
+        [TestCase("anamē & Above & Beyond", "Above & Beyond")]
+        [TestCase("Earth, Wind & Fire & Marshmello", "Earth, Wind & Fire")]
+        public void joint_name_is_taken_apart(string credit, string artist)
+        {
+            GivenArtist(artist, Album("a", "Happier", "Single"));
+
+            Match(credit, "Happier", ReleaseKind.Single).Should().Be("a");
+        }
+
+        [Test]
+        public void band_with_a_separator_in_its_name_is_not_taken_apart()
+        {
+            GivenArtist("Above & Beyond");
+            GivenArtist("Above", Album("a", "Home"));
+            GivenArtist("Beyond", Album("b", "Home"));
+
+            Match("Above & Beyond", "Home").Should().BeNull();
+            _subject.MatchArtists("Above & Beyond").Select(i => i.ArtistMusicBrainzId).Should().Equal("Above & Beyond");
+            _subject.MatchArtists("Above & Beyond & Beyond").Select(i => i.ArtistMusicBrainzId).Should().Equal("Above & Beyond", "Beyond");
+        }
+
+        [Test]
+        public void joint_name_is_not_guessed_at()
+        {
+            _metadata.Setup(m => m.SearchArtists("Sofia")).Returns(new[] { new MetadataArtist("s1", "Sofia", None), new MetadataArtist("s2", "Sofia", None) });
+            _metadata.Setup(m => m.GetAlbums("s1")).Returns(new[] { Album("a", "Home") });
+            GivenArtist("Marshmello", Album("b", "Home"), Album("d", "Joytime"));
+            GivenArtist("Bastille", Album("c", "Home"));
+
+            // Lila is unknown, so this may be a band, and Sofia is a common name.
+            Match("Sofia & Lila", "Home").Should().BeNull();
+            _subject.MatchArtists("Sofia & Lila").Should().BeEmpty();
+
+            // With a Lila, the only album of that name is taken, but not one of two.
+            GivenArtist("Lila");
+            _subject = new AlbumMatcher(_metadata.Object);
+            Match("Sofia & Lila", "Home").Should().Be("a");
+            _metadata.Setup(m => m.GetAlbums("s2")).Returns(new[] { Album("a2", "Home") });
+            _subject = new AlbumMatcher(_metadata.Object);
+            Match("Sofia & Lila", "Home").Should().BeNull();
+
+            // Both have one.
+            Match("Marshmello & Bastille", "Home").Should().BeNull();
+            Match("Bastille & Marshmello", "Joytime").Should().Be("d");
+        }
+
+        [Test]
+        public void soundtrack_wins_over_a_studio_album_of_the_same_name()
+        {
+            GivenArtist("Artist", Album("studio", "Title"), Album("film", "Title", "Album", "2026-01-01", "Soundtrack"));
+
+            Match("Artist", "Title (Original Motion Picture Soundtrack)").Should().Be("film");
+            Match("Artist", "Title").Should().Be("studio");
+        }
+
+        [Test]
+        public void soundtrack_is_worded_differently_but_a_score_is_another_album()
+        {
+            GivenArtist("Composer", Album("a", "Film: Music From the Motion Picture", "Album", "2026-01-01", "Soundtrack"), Album("c", "Film: Limited Event Series Soundtrack", "Album", "2026-01-01", "Soundtrack"), Album("b", "Film: Original Motion Picture Score", "Album", "2026-01-01", "Soundtrack"));
+
+            Match("Composer", "Film (Original Soundtrack)").Should().Be("a");
+            Match("Composer", "Film (Original Motion Picture Score)").Should().Be("b");
+            Match("Composer", "Film (Complete Motion Picture Score)").Should().BeNull();
+            Match("Composer", "Film (Original Broadway Cast Recording)").Should().BeNull();
+        }
+
+        [TestCase("Show (Music from the Series, Season 3)", "Show: Music From the Series, Season 2")]
+        [TestCase("Show (Season Two: Original Series Soundtrack)", "Show")]
+        [TestCase("Film (Music from the Motion Picture, Vol. 2)", "Film: Music From the Motion Picture")]
+        [TestCase("Film (Music from the Motion Picture)", "Film: Music From the Motion Picture, Volume 2")]
+        [TestCase("Film (Original Broadway Cast Recording)", "Film")]
+        [TestCase("Show (Soundtrack From)", "Show: Music From the Limited Event Series")]
+        [TestCase("Show (Music from the Series, Pt. 2)", "Show: Music From the Series")]
+        [TestCase("Film (Korean Original Motion Picture Soundtrack)", "Film: Original Motion Picture Soundtrack")]
+        [TestCase("Film (Deluxe Edition Soundtrack)", "Film")]
+        [TestCase("Film (Original Motion Picture Score)", "Film: Original Motion Picture Soundtrack")]
+        public void one_of_several_soundtracks_is_not_taken_for_another(string apple, string musicBrainz)
+        {
+            GivenArtist("Composer", Album("a", musicBrainz, "Album", "2026-01-01", "Soundtrack"));
+
+            Match("Composer", apple).Should().BeNull();
+        }
+
+        [Test]
+        public void guest_finds_a_compilation_only_of_various_artists()
+        {
+            var guest = new MetadataArtist("g", "Sheena Easton", None);
+            var host = new MetadataArtist("h", "Kenny Rogers", None);
+            var various = new MetadataArtist("v", "Various Artists", None);
+            _metadata.Setup(m => m.SearchAlbums(It.IsAny<string>(), null)).Returns(new[]
+            {
+                Album("host", "Greatest Hits", "Album", "2026-01-01", "Compilation") with { Artist = host, Everyone = new[] { host, guest } },
+                Album("various", "Party Hits", "Album", "2026-01-01", "Compilation") with { Artist = various, Everyone = new[] { various, guest } }
+            });
+
+            Match("Sheena Easton", "Greatest Hits").Should().BeNull();
+            Match("Sheena Easton", "Party Hits").Should().Be("various");
+        }
+
+        [Test]
+        public void release_without_a_title_is_passed_over()
+        {
+            GivenArtist("Artist", Album("a", null, "EP"), Album("b", "Voyages", "EP"));
+
+            Match("Artist", "Voyages", ReleaseKind.EP).Should().Be("b");
+        }
+
+        [Test]
+        public void guest_finds_a_soundtrack_but_not_a_studio_album_of_someone_else()
+        {
+            var composer = new MetadataArtist("d", "Dario Marianelli", None);
+            var everyone = new[] { composer, new MetadataArtist("r", "Regina Spektor", None) };
+            _metadata.Setup(m => m.SearchAlbums("Kubo (Original Motion Picture Soundtrack)", null)).Returns(new[]
+            {
+                Album("studio", "Kubo") with { Artist = composer, Everyone = everyone },
+                Album("other", "Kubo", "Album", "2026-01-01", "Soundtrack") with { Artist = composer, Everyone = new[] { composer } },
+                Album("kubo", "Kubo: Original Motion Picture Soundtrack", "Album", "2016-01-01", "Soundtrack") with { Artist = composer, Everyone = everyone }
+            });
+
+            var item = _subject.Match(new PlaylistAlbum("Regina Spektor", "Kubo (Original Motion Picture Soundtrack)", ReleaseKind.Album));
+
+            (item.ArtistMusicBrainzId, item.AlbumMusicBrainzId).Should().Be(("d", "kubo"));
+            Match("Someone Else", "Kubo (Original Motion Picture Soundtrack)").Should().BeNull();
         }
 
         [Test]

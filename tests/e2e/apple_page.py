@@ -55,10 +55,18 @@ def _plain(text):
     return "".join(c for c in text if c.isalnum())
 
 
+# Bracketed words that name another edition of the same recording. "(Live)" or "(Remixes)" is another album.
+EDITION = re.compile(r"\s*[(\[]"
+                     r"(?![^)\]]*\b(?:live|remix\w*|acoustic|instrumentals?|demos?)\b)"
+                     r"[^)\]]*\b(?:deluxe|expanded|bonus|remaster\w*|edition|anniversary|explicit|clean|soundtrack|"
+                     r"motion picture|feat|ft|featuring|with)\b"
+                     r"[^)\]]*[)\]]", re.I)
+
+
 def same_album(want, got):
     (artist, album), (got_artist, got_album) = want, got
-    base = _plain(re.sub(r"\s*[(\[].*", "", album)) or _plain(album)
+    base = _plain(EDITION.sub("", album)) or _plain(album)
     # "The Great Divide: The Last Of The Bugs" is an edition of "The Great Divide".
     before_colon = _plain(album.rsplit(":", 1)[0])
-    title_ok = _plain(got_album) in (_plain(album), base, before_colon) or _plain(re.sub(r"\s*[(\[].*", "", got_album)) == base
+    title_ok = _plain(got_album) in (_plain(album), base, before_colon) or _plain(EDITION.sub("", got_album)) == base
     return title_ok and (_plain(got_artist) in _plain(artist) or _plain(artist) in _plain(got_artist))

@@ -27,21 +27,34 @@ Settings > Import Lists > + > **Apple Music Playlist**.
 | Setting | Meaning |
 | --- | --- |
 | Playlist URLs | One or more `https://music.apple.com/<country>/playlist/<name>/pl.<id>` links. |
-| Add Items As | **Albums** (default): each song becomes the album it is on, de-duplicated. **Artists**: only the artists, with each artist of a collaboration on their own (library playlists give only the combined name). |
+| Add Items As | **Albums** (default): each song becomes the album it is on, de-duplicated. **Artists**: only the artists, with each artist of a collaboration on their own (library playlists give only joint names; see the notes below). |
 | Read Past 300 Songs (advanced) | On by default. See "How it reads Apple Music". |
 | Library Playlists | Optional. Names (or `p.` ids) of playlists in your own library, public or private. |
 | Apple Music User Token | Needed only for Library Playlists. |
 
-Suggested first run: **Monitor = None**, **Search on add = off**, then review what Lidarr matched before
-switching to **Specific Album** and turning search on.
+Suggested first run: **Monitor = Specific Album** and **Search for New Items = off**. The matched albums then appear
+under Wanted > Missing (one that isn't out yet appears on its release date), and nothing is downloaded. Unmonitor any
+you don't want, press **Search All** there for the rest, then turn **Search for New Items** on for later additions.
+**Monitor = None** adds the albums unmonitored, so Lidarr doesn't show which ones came from the playlist.
+
+**Test** answers with a green check mark for a moment when it can read every playlist, and with a message when it can't.
 
 Notes:
 
 - Albums are matched by looking through the artist's releases on Lidarr's own metadata server, and Lidarr gets
   the exact id of each. An album that isn't there is skipped, not replaced by something similar, and is
   tried again at the next sync. Lidarr's log names each one skipped.
+- Library playlists give joint names such as "Artist A & Artist B". The plugin looks up the whole name first, then each
+  artist in it. It takes an album only if it is the only one of that title
+  among all of them. If the server doesn't know everyone in the name, an artist who shares a name with others isn't used.
+- If several of an artist's albums fit equally well (all with the same title), the plugin skips them rather than guess; of
+  singles and EPs it takes the newest. Of two artists with the same name, it takes the first that has the album.
+- A song on someone else's soundtrack, or on a compilation by various artists, is matched to it when Lidarr's metadata
+  server lists the song's artist on it. Lidarr then adds the album's own artist, such as the
+  composer or Various Artists.
 - A single is only matched to a single or EP, and an album never to a single. A deluxe edition counts as its album.
-- Artists (with **Add Items As** set to Artists) are still matched by name only, so expect a few namesakes.
+- With **Add Items As** set to Artists, artists are matched by name or alias only, so expect a few namesakes. One that isn't
+  on Lidarr's metadata server is skipped, and so is a joint name when any artist in it isn't.
 - The list refreshes once a day. After a failed read Lidarr tries again sooner, waiting longer each time.
 - If any playlist can't be read in full, the whole sync is skipped rather than acting on a partial list. The one exception is a playlist of more than 5000 songs: the first 5000 are used.
 - Requests to Apple use the proxy set in Lidarr under Settings > General.
@@ -89,15 +102,16 @@ Everything builds in GitHub Actions; no local .NET install is needed. `.github/w
 2. runs the unit tests,
 3. starts a throwaway Lidarr container with the plugin installed, checks the import list appears, that
    its Test reads a live public playlist, and that Lidarr gets the items when it syncs the list,
-4. on a `v*` tag, publishes a release with `Lidarr.Plugin.AppleMusic-v<version>.net8.0.zip` (Lidarr 3) and
+4. on a tag like `v1.2.3` on `main`, publishes a release with `Lidarr.Plugin.AppleMusic-v<version>.net8.0.zip` (Lidarr 3) and
    the same build as `.net10.0.zip` (Lidarr 4), which are what Lidarr's plugin installer looks for.
 
 `.github/workflows/lidarr-compat.yml` watches for new Lidarr releases (stable and develop) once a day. When
 there is one, it runs the latest plugin release (or, before the first release, a fresh build) in the new
 version, the oldest supported version and the newest five others, then opens an issue labelled
-`lidarr-update` with the results, assigned to the repo owner. A version that could not be tested is tried
-again the next day. Pull requests run the same tests without opening an issue; pushes to main and releases
-test only the oldest supported version. GitHub only runs the daily check from the repo's default branch.
+`lidarr-update` with the results, assigned to the repo owner. A version without a clear result (it could not be tested, or
+the oldest supported version failed too) is tried again the next day. Pull requests run the same tests without opening an issue; pushes to main and releases
+test only the oldest supported version. GitHub only runs the daily check from the repo's default branch, and pauses it
+after 60 days without activity in the repo. If it stops, turn it on again in the Actions tab.
 
 `.github/workflows/e2e.yml` takes the whole path a user takes, on Lidarr 3 and 4: install from the Plugins page,
 set up a list in the browser, sync public playlists, then failures, update and uninstall (`tests/e2e/`). It runs on
@@ -105,7 +119,7 @@ pull requests that change the plugin. Private playlists need a personal token, s
 `tests/e2e/e2e.py private` by hand with Docker.
 
 To build locally anyway: `git submodule update --init --recursive`, then
-`dotnet build Lidarr.Plugin.AppleMusic.sln -c Release` (.NET 8 SDK).
+`dotnet build Lidarr.Plugin.AppleMusic.sln @Directory.Build.rsp -c Release` (.NET 8 SDK).
 
 Layout follows [Tubifarry](https://github.com/TypNull/Tubifarry).
 

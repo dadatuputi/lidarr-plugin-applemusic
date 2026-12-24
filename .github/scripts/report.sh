@@ -21,7 +21,10 @@ jq -n --argjson matrix "$MATRIX" --argjson new "$NEW" '
       log: ($r.log // "The test did not run or did not finish; see the run."),
       tested: ($r != null),
       ok: ($r != null and all($r.checks[]; . == "pass"))
-    })' "${results[@]}" /dev/null > "$work/report.json"
+    })
+  # A failure says something about a new version only if the oldest supported one passes. Otherwise Apple Music or the
+  # test itself may be broken, so test again the next day.
+  | .[0].ok as $sane | map(.settled = (.ok or (.tested and $sane)))' "${results[@]}" /dev/null > "$work/report.json"
 
 jq -r --arg plugin "$PLUGIN" --arg run "$RUN_URL" --argjson new "$NEW" '
   def mark: {pass: "✅", fail: "❌", skipped: "➖"}[. // ""] // "❔";
@@ -34,7 +37,7 @@ jq -r --arg plugin "$PLUGIN" --arg run "$RUN_URL" --argjson new "$NEW" '
     "",
     (if .[0].ok or (.[0].tested | not) then empty else "> The oldest supported version (\(.[0].version)) fails too, so the cause may be Apple Music or the test itself rather than a Lidarr update.\n" end),
     (if any(.[]; .checks.installable == "fail") then "**Installable** fails when the plugin release has no zip for the .NET version that Lidarr runs on. Lidarr'"'"'s Plugins page then does not offer the plugin, even if the other checks pass.\n" else empty end),
-    (if any(.[]; .new and (.tested | not)) then "New versions that are **not tested** are tried again on the next daily run, which updates this issue.\n" else empty end),
+    (if any(.[]; .new and (.settled | not)) then "New versions without a clear result are tried again on the next daily run, which updates this issue.\n" else empty end),
     ($rows[] | select(.ok | not) | "<details><summary>Lidarr \(.version) log</summary>\n\n```\n\(.log | gsub("```"; "") | .[-6000:])\n```\n\n</details>\n")
 ' "$work/report.json" > "$work/body.md"
 
@@ -42,23 +45,23 @@ cat "$work/body.md" >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 
 if [ "$OPEN_ISSUE" != true ] || [ "$NEW" = "[]" ]; then exit 0; fi
 
-# Markers. lidarr-versions.sh skips a version that has a "lidarr-update" marker, so each is alerted once. An untested
-# version gets another marker, which only this script looks for, so it is tested again and updates the same issue.
+# Markers. lidarr-versions.sh skips a version that has a "lidarr-update" marker, so each is alerted once. A version
+# without a clear result gets another marker, which only this script looks for, so it is tested again and updates the same issue.
 jq -r --argjson new "$NEW" '
-  (map({(.version): .tested}) | add) as $tested | $new[]
-  | "<!-- lidarr-update\(if $tested[.version] then "" else "-untested" end) \(.channel) \(.version) -->"
+  (map({(.version): .settled}) | add) as $settled | $new[]
+  | "<!-- lidarr-update\(if $settled[.version] then "" else "-untested" end) \(.channel) \(.version) -->"
 ' "$work/report.json" > "$work/markers"
 
 title=$(jq -r --argjson new "$NEW" '
   $new[-1] as $n
-  | [.[] | select(.new and .tested and (.ok | not)) | .version] as $bad
-  | [.[] | select(.new and (.tested | not)) | .version] as $untested
+  | [.[] | select(.new and .settled and (.ok | not)) | .version] as $bad
+  | [.[] | select(.new and (.settled | not)) | .version] as $unsettled
   | "Lidarr \($n.version) (\($n.channel)) is out: "
-    + (if $untested | index($n.version) then "not tested yet"
+    + (if $unsettled | index($n.version) then "no clear test result yet"
        elif $bad | index($n.version) then "plugin fails"
        else "plugin works" end)
     + (($bad - [$n.version]) | if length > 0 then ", but fails on " + join(", ") else "" end)
-    + (($untested - [$n.version]) | if length > 0 then ", not tested on " + join(", ") else "" end)
+    + (($unsettled - [$n.version]) | if length > 0 then ", no clear result on " + join(", ") else "" end)
 ' "$work/report.json")
 
 gh api "repos/$GITHUB_REPOSITORY/labels/lidarr-update" > /dev/null 2>&1 ||

@@ -43,8 +43,6 @@ concurrency:
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_NOLOGO: true
-  # The oldest Lidarr the plugin supports. Keep it on the same version as the Submodules/Lidarr pin.
-  MIN_LIDARR_VERSION: 3.1.6.5079
   # Apple-curated public playlist, also used by the scraper library's canary.
   TEST_PLAYLIST: https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb
   # Lidarr release channels to watch. Add "nightly" to also hear about nightly builds (several a week).
@@ -63,16 +61,22 @@ jobs:
       matrix: ${{ steps.list.outputs.matrix }}
       new: ${{ steps.list.outputs.new }}
       test: ${{ steps.list.outputs.test }}
-      oldest: ${{ env.MIN_LIDARR_VERSION }}
+      oldest: ${{ steps.oldest.outputs.version }}
       tested: ${{ steps.pick.outputs.tested }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
+      - name: Look up the oldest supported Lidarr
+        id: oldest
+        run: |
+          version=$(sed -n 's/^-p:AssemblyVersion=//p' Directory.Build.rsp)
+          echo "version=${version:?}" >> "$GITHUB_OUTPUT"
       - name: List Lidarr versions
         id: list
         shell: bash # turns on pipefail, so a failed listing fails the job
         env:
           GH_TOKEN: ${{ github.token }}
+          MIN_LIDARR_VERSION: ${{ steps.oldest.outputs.version }}
           VERSIONS: ${{ inputs.versions || 'all' }}
         run: |
           .github/scripts/lidarr-versions.sh | tee lines
@@ -103,7 +107,7 @@ jobs:
             echo "version=$version" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: steps.pick.outputs.released == 'true'
         with:
           name: plugin
@@ -117,26 +121,26 @@ jobs:
         if: steps.pick.outputs.version
         with:
           version: ${{ steps.pick.outputs.version }}
-          min-lidarr-version: ${{ env.MIN_LIDARR_VERSION }}
 
   test:
     needs: plugin
     if: needs.plugin.outputs.test == 'true'
     name: Lidarr ${{ matrix.lidarr.version }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         lidarr: ${{ fromJSON(needs.plugin.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: plugin
           path: plugin
       - name: Run the plugin in Lidarr ${{ matrix.lidarr.version }}
         run: .github/scripts/smoke-test.sh "${{ matrix.lidarr.image }}" plugin "result-${{ matrix.lidarr.version }}.json"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: result-${{ matrix.lidarr.version }}
@@ -152,8 +156,8 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: result-*
           path: results
@@ -164,5 +168,6 @@ jobs:
           NEW: ${{ needs.plugin.outputs.new }}
           PLUGIN: ${{ needs.plugin.outputs.tested || 'the plugin could not be built' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          OPEN_ISSUE: ${{ !inputs.called }}
+          # Only for the plugin people have installed. A run on unreleased source would mark the version as done.
+          OPEN_ISSUE: ${{ !inputs.called && inputs.plugin != 'source' }}
         run: mkdir -p results && .github/scripts/report.sh results

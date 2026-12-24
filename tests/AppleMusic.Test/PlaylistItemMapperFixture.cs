@@ -30,12 +30,9 @@ namespace AppleMusic.Test
         }
 
         [Test]
-        public void artists_mode_emits_artist_only_items()
+        public void artists_are_unique()
         {
-            var items = PlaylistItemMapper.Artists(Tracks);
-
-            items.Select(i => i.Artist).Should().Equal("Artist 1", "Artist 2", "Artist 3");
-            items.Should().OnlyContain(i => i.Album == null);
+            PlaylistItemMapper.Artists(Tracks).Should().Equal("Artist 1", "Artist 2", "Artist 3");
         }
 
         private static readonly PlaylistTrack[] Credits =
@@ -47,7 +44,7 @@ namespace AppleMusic.Test
         [Test]
         public void artists_mode_uses_each_song_artist_not_the_album_artist()
         {
-            PlaylistItemMapper.Artists(Credits).Select(i => i.Artist)
+            PlaylistItemMapper.Artists(Credits)
                 .Should().Equal("Drake", "Don Toliver", "Ellie Goulding");
         }
 
