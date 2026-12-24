@@ -273,7 +273,7 @@ namespace AppleMusic.Test
         [Test]
         public void soundtrack_is_worded_differently_but_a_score_is_another_album()
         {
-            GivenArtist("Composer", Album("a", "Film: Music From the Motion Picture", "Album", "2026-01-01", "Soundtrack"), Album("b", "Film: Original Motion Picture Score", "Album", "2026-01-01", "Soundtrack"));
+            GivenArtist("Composer", Album("a", "Film: Music From the Motion Picture", "Album", "2026-01-01", "Soundtrack"), Album("c", "Film: Limited Event Series Soundtrack", "Album", "2026-01-01", "Soundtrack"), Album("b", "Film: Original Motion Picture Score", "Album", "2026-01-01", "Soundtrack"));
 
             Match("Composer", "Film (Original Soundtrack)").Should().Be("a");
             Match("Composer", "Film (Original Motion Picture Score)").Should().Be("b");

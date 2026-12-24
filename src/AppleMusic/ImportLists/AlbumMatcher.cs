@@ -33,8 +33,8 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         // A score or a stage recording is often a second album next to the film's songs.
         private static readonly Regex OtherSoundtrack = new(@"\b(score|cast)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        // How MusicBrainz writes the same: "Title: Original Motion Picture Soundtrack".
-        private static readonly Regex SoundtrackSuffix = new(@":\s(?!.*\b(score|cast)\b)[^:]*\b(soundtrack|motion picture|music from)\b[^:]*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        // How MusicBrainz writes the same: "Title: Original Motion Picture Soundtrack". "Limited Event Series Soundtrack" is another.
+        private static readonly Regex SoundtrackSuffix = new(@":\s(?!.*\b(score|cast)\b)(the\s)?(original|music|soundtrack)\b[^:]*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // Even next to a word from the list above: "(Live Deluxe Edition)".
         private static readonly Regex OtherRecording = new(
