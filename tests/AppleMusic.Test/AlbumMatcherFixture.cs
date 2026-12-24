@@ -116,7 +116,7 @@ namespace AppleMusic.Test
         public void type_is_only_ignored_for_an_artist_without_namesakes()
         {
             _metadata.Setup(m => m.SearchArtists("Lila")).Returns(new[] { new MetadataArtist("one", "Lila", None), new MetadataArtist("two", "Lila", None) });
-            _metadata.Setup(m => m.GetAlbums("two")).Returns(new[] { Album("a", "Harbour", "Single") });
+            _metadata.Setup(m => m.GetAlbums("one")).Returns(new[] { Album("a", "Harbour", "Single") });
 
             GivenArtist("Sofia");
 
