@@ -27,19 +27,18 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             @"\b(deluxe|expanded|bonus|remaster\w*|reissue|edition|anniversary|explicit|clean)\b|^\s*[(\[]\s*((feat|ft|featuring|with)\b.*|((radio|single) )?edit|dj mix)\s*[)\]]",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        // A film's "Title (Original Soundtrack)" is not the album "Title".
-        private static readonly Regex Soundtrack = new(@"\b(soundtrack|motion picture|music from)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        // "Original Motion Picture Soundtrack" and the like, in brackets at Apple ("Title (Music from the HBO Series)") and after a
+        // colon at MusicBrainz ("Title: Music From the Motion Picture"). Any other word may tell apart two of one film or series:
+        // "Season 2", "Limited Event Series", "Original Broadway Cast Recording".
+        private const string SoundtrackWords =
+            @"(\b(the|a|an|and|by|from|inspired|music|original|soundtrack|motion|picture|film|movie|television|tv|series|hbo|netflix|amazon|miramax)\b\W*)+$";
 
-        // Films and series often have more than one soundtrack: a stage recording, one for each season.
-        private static readonly Regex OtherSoundtrack = new(@"\b(cast|vol|volume|season)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
-        // How MusicBrainz writes the same: "Title: Original Motion Picture Soundtrack". "Limited Event Series Soundtrack"
-        // is another, and so is a score next to the songs.
-        private static readonly Regex SoundtrackSuffix = new(@":\s(?!.*\b(score|cast|vol|volume|season)\b)(the\s)?(original|music|soundtrack)\b[^:]*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex SoundtrackBrackets = new(@"^\W*" + SoundtrackWords.Replace("(the|", "(score|the|"), RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex SoundtrackSuffix = new(@":\s" + SoundtrackWords, RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // Even next to a word from the list above: "(Live Deluxe Edition)".
         private static readonly Regex OtherRecording = new(
-            @"\b(live|en vivo|ao vivo|en directo|concert|tour(?! edition)|remix(es|ed)?|acoustic|unplugged|instrumentals?|a cappella|demos?|karaoke|sessions?|sped|slowed|chopped|screwed|stripped|commentary|orchestr\w*|philharmon\w*|symphon\w*|piano)\b",
+            @"\b(live|en vivo|ao vivo|en directo|concert|tour(?! edition)|remix(es|ed)?|acoustic|unplugged|instrumentals?|a cappella|demos?|karaoke|sessions?|sped|slowed|chopped|screwed|stripped|commentary|soundtrack|motion picture|cast|orchestr\w*|philharmon\w*|symphon\w*|piano)\b",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // MusicBrainz has the type in some titles: "Sparks EP", "Swallow - Single".
@@ -225,10 +224,16 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             var isSoundtrack = false;
             yield return (title, false);
 
-            while (TrailingBrackets.Match(title) is { Success: true, Index: > 0 } brackets && !OtherRecording.IsMatch(brackets.Value)
-                && (Soundtrack.IsMatch(brackets.Value) ? !OtherSoundtrack.IsMatch(brackets.Value) : SameRecording.IsMatch(brackets.Value)))
+            while (TrailingBrackets.Match(title) is { Success: true, Index: > 0 } brackets)
             {
-                isSoundtrack |= Soundtrack.IsMatch(brackets.Value);
+                // A film's "Title (Original Soundtrack)" is not the album "Title".
+                var namesSoundtrack = SoundtrackBrackets.IsMatch(brackets.Value);
+                if (!namesSoundtrack && (!SameRecording.IsMatch(brackets.Value) || OtherRecording.IsMatch(brackets.Value)))
+                {
+                    yield break;
+                }
+
+                isSoundtrack |= namesSoundtrack;
                 title = title[..brackets.Index];
                 yield return (title, isSoundtrack);
             }

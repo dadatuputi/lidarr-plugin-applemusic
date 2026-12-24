@@ -293,6 +293,10 @@ namespace AppleMusic.Test
         [TestCase("Film (Music from the Motion Picture, Vol. 2)", "Film: Music From the Motion Picture")]
         [TestCase("Film (Music from the Motion Picture)", "Film: Music From the Motion Picture, Volume 2")]
         [TestCase("Film (Original Broadway Cast Recording)", "Film")]
+        [TestCase("Show (Soundtrack From)", "Show: Music From the Limited Event Series")]
+        [TestCase("Show (Music from the Series, Pt. 2)", "Show: Music From the Series")]
+        [TestCase("Film (Korean Original Motion Picture Soundtrack)", "Film: Original Motion Picture Soundtrack")]
+        [TestCase("Film (Deluxe Edition Soundtrack)", "Film")]
         [TestCase("Film (Original Motion Picture Score)", "Film: Original Motion Picture Soundtrack")]
         public void one_of_several_soundtracks_is_not_taken_for_another(string apple, string musicBrainz)
         {
