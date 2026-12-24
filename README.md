@@ -45,8 +45,8 @@ Notes:
   the exact id of each. An album that isn't there is skipped, not replaced by something similar, and is
   tried again at the next sync. Lidarr's log names each one skipped.
 - Library playlists give joint names such as "Artist A & Artist B". The plugin looks up the whole name first, then each
-  artist in it. Of artists who share a name it uses only the likeliest, or none if the server
-  doesn't know everyone in the joint name, unless the server credits the album to everyone in it.
+  artist in it. It takes an album only if it is the only one of that title
+  among all of them. If the server doesn't know everyone in the name, an artist who shares a name with others isn't used.
 - If several of an artist's albums fit equally well (all with the same title), the plugin skips them rather than guess; of
   singles and EPs it takes the newest. Of two artists with the same name, it takes the first that has the album.
 - A song on someone else's soundtrack, or on a compilation by various artists, is matched to it when Lidarr's metadata

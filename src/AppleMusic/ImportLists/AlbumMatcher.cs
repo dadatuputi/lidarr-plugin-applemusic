@@ -63,10 +63,10 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         {
             var (credited, everyoneFound) = CreditedArtists(wanted.Artist);
 
-            // "Sofia & Lila" may be a duo that the server does not know, and somewhere among the Sofias one has this title. So
-            // take only the likeliest Sofia, and if there is no Lila, only a Sofia without namesakes.
+            // "Sofia & Lila" may be a duo that the server does not know, and some other Sofia may have this title. So only one album
+            // may fit among all the Sofias and Lilas, and if there is no Lila, only a Sofia without namesakes is looked at.
             var artists = credited.Count == 1 && everyoneFound ? credited
-                : credited.Where(namesakes => everyoneFound || namesakes.Count == 1).Select(namesakes => namesakes.Take(1).ToList()).ToList();
+                : credited.Where(namesakes => everyoneFound || namesakes.Count == 1).SelectMany(n => n).Select(artist => new List<MetadataArtist> { artist }).ToList();
 
             // Of namesakes the first that has the album, as the server lists the likeliest first.
             foreach (var find in new Func<PlaylistAlbum, IEnumerable<MetadataAlbum>, List<MetadataAlbum>>[] { Find, FindByEdition })
@@ -85,15 +85,11 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             // The artist search may have missed the artist.
             var found = Find(wanted, _metadata.SearchAlbums(wanted.Title, wanted.Artist).Where(a => a.Artist != null && IsNamed(a.Artist, wanted.Artist)));
 
-            // Albums that this search credits to everyone in a joint name, whichever namesakes they are. Or an artist who is on a
-            // soundtrack or a compilation of someone else, which is all that Apple says about it.
+            // An artist who is on a soundtrack or a compilation of someone else, which is all that Apple says about it.
             if (found.Count == 0)
             {
-                bool Credits(MetadataAlbum album, List<MetadataArtist> namesakes) => album.Everyone.Any(e => namesakes.Any(n => n.Id == e.Id));
-
-                found = Find(wanted, _metadata.SearchAlbums(wanted.Title, null).Where(a => a.Artist != null
-                    && ((credited.Count > 1 && credited.All(namesakes => Credits(a, namesakes)))
-                        || (IsCollection(a) && (a.Everyone.Any(e => IsNamed(e, wanted.Artist)) || artists.Any(namesakes => Credits(a, namesakes)))))));
+                found = Find(wanted, _metadata.SearchAlbums(wanted.Title, null).Where(a => a.Artist != null && IsCollection(a)
+                    && a.Everyone.Any(e => IsNamed(e, wanted.Artist) || artists.Any(namesakes => namesakes.Any(n => n.Id == e.Id)))));
             }
 
             return found.Count == 1 ? ToItem(wanted, found[0].Artist, found[0]) : null;

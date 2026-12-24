@@ -248,20 +248,13 @@ namespace AppleMusic.Test
             Match("Sofia & Lila", "Home").Should().BeNull();
             _subject.MatchArtists("Sofia & Lila").Should().BeEmpty();
 
-            // Nor when there is a Lila, but only a less likely Sofia has the title.
+            // With a Lila, the only album of that name is taken, but not one of two.
             GivenArtist("Lila");
-            _metadata.Setup(m => m.GetAlbums("s1")).Returns(Array.Empty<MetadataAlbum>());
-            _metadata.Setup(m => m.GetAlbums("s2")).Returns(new[] { Album("a", "Home") });
+            _subject = new AlbumMatcher(_metadata.Object);
+            Match("Sofia & Lila", "Home").Should().Be("a");
+            _metadata.Setup(m => m.GetAlbums("s2")).Returns(new[] { Album("a2", "Home") });
             _subject = new AlbumMatcher(_metadata.Object);
             Match("Sofia & Lila", "Home").Should().BeNull();
-            Match("Sofia", "Home").Should().Be("a");
-
-            // Unless the server credits both of them.
-            var (sofia, lila) = (new MetadataArtist("s2", "Sofia", None), new MetadataArtist("Lila", "Lila", None));
-            _metadata.Setup(m => m.SearchAlbums("Home", null)).Returns(new[] { Album("x", "Home") with { Artist = sofia, Everyone = new[] { sofia } } });
-            Match("Sofia & Lila", "Home").Should().BeNull();
-            _metadata.Setup(m => m.SearchAlbums("Home", null)).Returns(new[] { Album("a", "Home") with { Artist = sofia, Everyone = new[] { sofia, lila } } });
-            Match("Sofia & Lila", "Home").Should().Be("a");
 
             // Both have one.
             Match("Marshmello & Bastille", "Home").Should().BeNull();
