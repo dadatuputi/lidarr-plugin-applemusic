@@ -323,6 +323,17 @@ def private(lidarr, report):
 
     report.check("Wrong playlist name", wrong_name)
 
+    def by_id():
+        # Part of the name matches nothing, and the message then offers the id.
+        part = lidarr.list_config("Part", libraryPlaylists=[PRIVATE_PLAYLIST[:-1]], userToken=token)
+        ids = re.findall(re.escape(PRIVATE_PLAYLIST) + r" = (p\.\w+)", " ".join(lidarr.test_list(part)))
+        assert ids, "part of a playlist name does not get its id as a hint"
+        refused = lidarr.test_list(lidarr.list_config("By id", libraryPlaylists=[ids[0]], userToken=token))
+        assert not refused, "the id from the hint is refused"
+        return "the id that Test shows works in place of the name"
+
+    report.check("Pick the playlist by its id", by_id)
+
     def hidden():
         saved = next(c for c in lidarr.get("importlist") if c["implementation"] == IMPLEMENTATION)
         assert field(saved, "userToken") == "********", "Lidarr's API returns the token"

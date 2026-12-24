@@ -37,6 +37,8 @@ namespace AppleMusic.Test
                 "/v1/catalog/us/playlists/pl.x/tracks" => (HttpStatusCode.OK, ApiPage),
                 "/v1/storefronts/us" => (HttpStatusCode.OK, "{}"),
                 "/v1/me/library/playlists" => (library, """{"data":[{"id":"p.1","attributes":{"name":"Chill"}}]}"""),
+                "/v1/me/library/playlists/p.1" => (library, """{"data":[{"id":"p.1","attributes":{"name":"Chill"}}]}"""),
+                "/v1/me/library/playlists/p.1/tracks" => (library, """{"data":[{"type":"library-songs","attributes":{"name":"Song","artistName":"A","albumName":"Album"}}]}"""),
                 _ => (HttpStatusCode.NotFound, "")
             }));
 
@@ -80,6 +82,19 @@ namespace AppleMusic.Test
 
             var list = () => GivenSite(Bundle, HttpStatusCode.Unauthorized).ListLibraryAsync("token", CancellationToken.None);
             await list.Should().ThrowAsync<AppleMusicSignInExpiredException>();
+        }
+
+        [Test]
+        public async Task reads_a_library_playlist_by_id()
+        {
+            var result = await GivenSite(Bundle).ReadLibraryPlaylistAsync("token", "p.1", CancellationToken.None);
+
+            result.Name.Should().Be("Chill");
+            result.TruncationReason.Should().BeNull();
+            result.Tracks.Should().Equal(new PlaylistTrack("Song", "A", "Album"));
+
+            var read = () => GivenSite(Bundle, HttpStatusCode.Forbidden).ReadLibraryPlaylistAsync("token", "p.1", CancellationToken.None);
+            await read.Should().ThrowAsync<AppleMusicSignInExpiredException>();
         }
 
         [Test]

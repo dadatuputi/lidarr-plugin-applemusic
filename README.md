@@ -32,8 +32,12 @@ Settings > Import Lists > + > **Apple Music Playlist**.
 | Library Playlists | Optional. Names (or `p.` ids) of playlists in your own library, public or private. |
 | Apple Music User Token | Needed only for Library Playlists. |
 
-Suggested first run: **Monitor = None**, **Search on add = off**, then review what Lidarr matched before
-switching to **Specific Album** and turning search on.
+Suggested first run: **Monitor = Specific Album** and **Search for New Items = off**. The matched albums then appear
+under Wanted > Missing (one that isn't out yet appears on its release date), and nothing is downloaded. Unmonitor any
+you don't want, press **Search All** there for the rest, then turn **Search for New Items** on for later additions.
+**Monitor = None** adds the albums unmonitored, so Lidarr doesn't show which ones came from the playlist.
+
+**Test** answers with a green check mark for a moment when it can read every playlist, and with a message when it can't.
 
 Notes:
 
