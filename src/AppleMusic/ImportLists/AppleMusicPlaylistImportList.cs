@@ -15,7 +15,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         // For each playlist, not for the whole sync.
         private static readonly TimeSpan ReadTimeout = TimeSpan.FromMinutes(2);
 
-        // After this many failed lookups in a row the metadata server is down, and the rest would only take long to fail.
+        // After failed lookups for this many artists in a row the metadata server is down, and the rest would only take long to fail.
         private const int MaxFailuresInARow = 5;
 
         private readonly IPlaylistReader _reader;
@@ -88,62 +88,69 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
                 _logger.Info("Apple Music playlist '{0}': {1} tracks", playlist.Name, playlist.Tracks.Count);
             }
 
+            var matcher = new AlbumMatcher(_metadata);
+
             if ((AppleMusicAddItemsAs)Settings.AddItemsAs == AppleMusicAddItemsAs.Artists)
             {
                 var artists = PlaylistItemMapper.Artists(tracks);
                 _logger.Info("Apple Music: {0} tracks became {1} unique artists", tracks.Count, artists.Count);
 
-                return artists;
+                return Match("artists", artists, name => name, name => $"'{name}'", matcher.MatchArtists);
             }
 
             var albums = PlaylistItemMapper.Albums(tracks);
             _logger.Info("Apple Music: {0} tracks became {1} unique albums", tracks.Count, albums.Count);
 
-            return MatchAlbums(albums);
+            return Match("albums", albums, a => a.Artist, a => $"'{a.Title}' by '{a.Artist}'", a => matcher.Match(a) is { } item ? new[] { item } : Array.Empty<ImportListItemInfo>());
         }
 
         /// <summary>
-        /// Gives Lidarr the exact id of each album. Given only names, Lidarr adds the first result of a search that
-        /// misses many albums it does have, and then adds something else by the artist.
+        /// Gives Lidarr the exact id of each item. Given only names, Lidarr adds the first result of a search that
+        /// misses many albums it does have, and one failed lookup ends its whole sync until the next day.
         /// </summary>
-        private List<ImportListItemInfo> MatchAlbums(List<PlaylistAlbum> albums)
+        private List<ImportListItemInfo> Match<T>(string what, List<T> wanted, Func<T, string> artistOf, Func<T, string> describe, Func<T, IReadOnlyList<ImportListItemInfo>> match)
         {
-            var matcher = new AlbumMatcher(_metadata);
             var items = new List<ImportListItemInfo>();
+            var found = 0;
             var failed = 0;
-            var failedInARow = 0;
+            var failedInARow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var album in albums)
+            foreach (var one in wanted)
             {
                 try
                 {
-                    var item = matcher.Match(album);
-                    failedInARow = 0;
-                    if (item == null)
+                    var matches = match(one);
+                    failedInARow.Clear();
+                    if (matches.Count == 0)
                     {
-                        _logger.Info("Skipped '{0}' by '{1}': Lidarr's metadata server has no such album", album.Title, album.Artist);
+                        _logger.Info("Skipped {0}: not found on Lidarr's metadata server", describe(one));
                         continue;
                     }
 
-                    _logger.Debug("Matched '{0}' by '{1}' to {2}", album.Title, album.Artist, item.AlbumMusicBrainzId);
-                    items.Add(item);
+                    _logger.Debug("Matched {0} to {1}", describe(one), string.Join(", ", matches.Select(m => m.AlbumMusicBrainzId ?? m.ArtistMusicBrainzId)));
+                    found++;
+                    items.AddRange(matches);
                 }
                 catch (MetadataLookupException ex)
                 {
                     failed++;
-                    if (++failedInARow == Math.Min(MaxFailuresInARow, albums.Count))
+
+                    // One artist can be broken on a server that is fine otherwise, so count artists.
+                    failedInARow.Add(artistOf(one));
+                    if (failedInARow.Count == MaxFailuresInARow || failed == wanted.Count)
                     {
                         // Lidarr then tries again sooner than tomorrow.
                         throw;
                     }
 
-                    _logger.Warn("Skipped '{0}' by '{1}' until the next sync: {2}", album.Title, album.Artist, ex.Message);
+                    _logger.Warn("Skipped {0} until the next sync: {1}", describe(one), ex.Message);
                 }
             }
 
-            _logger.Info("Apple Music: found {0} of {1} albums on Lidarr's metadata server, {2} lookups failed", items.Count, albums.Count, failed);
+            _logger.Info("Apple Music: found {0} of {1} {2} on Lidarr's metadata server, {3} lookups failed", found, wanted.Count, what, failed);
 
-            return items;
+            // Songs credited to different guests can be on one album.
+            return items.DistinctBy(i => i.AlbumMusicBrainzId ?? i.ArtistMusicBrainzId).ToList();
         }
 
         protected override void Test(List<ValidationFailure> failures)

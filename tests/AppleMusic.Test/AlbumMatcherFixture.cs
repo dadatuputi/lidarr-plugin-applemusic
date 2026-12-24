@@ -126,6 +126,9 @@ namespace AppleMusic.Test
         [TestCase("÷ (Deluxe)", "÷")]
         [TestCase("x (Deluxe Edition)", "×")]
         [TestCase("アルバム", "アルバム")]
+        [TestCase("Never Ever (feat. Susanne Sundfør) [Edit]", "Never Ever")]
+        [TestCase("Selected Ambient Works, Vol. II", "Selected Ambient Works, Volume II")]
+        [TestCase("Reflective, Pt. 2", "Reflective, Part 2")]
         public void same_title_written_differently(string apple, string musicBrainz)
         {
             GivenArtist("Artist", Album("a", "Other"), Album("b", musicBrainz));
@@ -137,6 +140,13 @@ namespace AppleMusic.Test
         [TestCase("1989 (Taylor's Version)", "1989")]
         [TestCase("Rein Me In (Live at London Stadium)", "Rein Me In")]
         [TestCase("Dracula (Remixes)", "Dracula")]
+        [TestCase("Disco (En Vivo)", "Disco")]
+        [TestCase("Disco (Part II)", "Disco")]
+        [TestCase("Disco (Reimagined)", "Disco")]
+        [TestCase("Disco (Someone Edit)", "Disco")]
+        [TestCase("Disco (Live Deluxe Edition)", "Disco")]
+        [TestCase("ハハ", "パパ")]
+        [TestCase("की", "का")]
         [TestCase("÷", "=")]
         [TestCase("(Deluxe)", "")]
         public void different_album_is_not_a_match(string apple, string musicBrainz)
@@ -162,6 +172,70 @@ namespace AppleMusic.Test
 
             Match("Noah Kahan", "The Great Divide: The Last Of The Bugs").Should().Be("album");
             Match("Noah Kahan", "The Great Divide: Live in Boston").Should().BeNull();
+        }
+
+        [TestCase("Voyages EP", "EP")]
+        [TestCase("Voyages - Single", "Single")]
+        public void type_in_a_musicbrainz_title_does_not_matter(string title, string type)
+        {
+            GivenArtist("Artist", Album("a", title, type));
+
+            Match("Artist", "Voyages", ReleaseKind.EP).Should().Be("a");
+        }
+
+        [Test]
+        public void several_albums_of_one_name_are_not_guessed_at()
+        {
+            GivenArtist("Weezer", Album("blue", "Weezer", "Album", "1994-05-10"), Album("green", "Weezer", "Album", "2001-05-15"));
+            _metadata.Setup(m => m.GetEditionTitles("blue")).Returns(new[] { "Weezer" });
+            _metadata.Setup(m => m.GetEditionTitles("green")).Returns(new[] { "Weezer", "Weezer (Green Album)" });
+
+            Match("Weezer", "Weezer").Should().BeNull();
+            Match("Weezer", "Weezer (Deluxe Edition)").Should().BeNull();
+            Match("Weezer", "Weezer (Green Album)").Should().Be("green");
+        }
+
+        [TestCase("Marshmello & Bastille", "Marshmello")]
+        [TestCase("Bastille & Marshmello", "Marshmello")]
+        [TestCase("Someone Unknown, Marshmello & Bastille", "Marshmello")]
+        [TestCase("Above & Beyond & Zoë Johnston", "Above & Beyond")]
+        [TestCase("anamē & Above & Beyond", "Above & Beyond")]
+        [TestCase("Earth, Wind & Fire & Marshmello", "Earth, Wind & Fire")]
+        public void joint_name_is_taken_apart(string credit, string artist)
+        {
+            GivenArtist(artist, Album("a", "Happier", "Single"));
+
+            Match(credit, "Happier", ReleaseKind.Single).Should().Be("a");
+        }
+
+        [Test]
+        public void band_with_a_separator_in_its_name_is_not_taken_apart()
+        {
+            GivenArtist("Above & Beyond");
+            GivenArtist("Above", Album("a", "Home"));
+            GivenArtist("Beyond", Album("b", "Home"));
+
+            Match("Above & Beyond", "Home").Should().BeNull();
+            _subject.MatchArtists("Above & Beyond").Select(i => i.ArtistMusicBrainzId).Should().Equal("Above & Beyond");
+            _subject.MatchArtists("Above & Beyond & Beyond").Select(i => i.ArtistMusicBrainzId).Should().Equal("Above & Beyond", "Beyond");
+        }
+
+        [Test]
+        public void guest_finds_a_soundtrack_but_not_a_studio_album_of_someone_else()
+        {
+            var composer = new MetadataArtist("d", "Dario Marianelli", None);
+            var everyone = new[] { composer, new MetadataArtist("r", "Regina Spektor", None) };
+            _metadata.Setup(m => m.SearchAlbums("Kubo (Original Motion Picture Soundtrack)", null)).Returns(new[]
+            {
+                Album("studio", "Kubo") with { Artist = composer, Everyone = everyone },
+                Album("other", "Kubo", "Album", "2026-01-01", "Soundtrack") with { Artist = composer, Everyone = new[] { composer } },
+                Album("kubo", "Kubo: Original Motion Picture Soundtrack", "Album", "2016-01-01", "Soundtrack") with { Artist = composer, Everyone = everyone }
+            });
+
+            var item = _subject.Match(new PlaylistAlbum("Regina Spektor", "Kubo (Original Motion Picture Soundtrack)", ReleaseKind.Album));
+
+            (item.ArtistMusicBrainzId, item.AlbumMusicBrainzId).Should().Be(("d", "kubo"));
+            Match("Someone Else", "Kubo (Original Motion Picture Soundtrack)").Should().BeNull();
         }
 
         [Test]

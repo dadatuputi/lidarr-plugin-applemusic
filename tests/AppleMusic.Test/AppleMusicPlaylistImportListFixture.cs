@@ -80,18 +80,51 @@ namespace AppleMusic.Test
             _status.Verify(s => s.RecordSuccess(7), Times.Once());
         }
 
-        [TestCase(1, 1)]
-        [TestCase(20, 5)]
-        public void metadata_server_that_is_down_fails_the_sync(int albums, int lookups)
+        [TestCase(1, 1, AppleMusicAddItemsAs.Albums)]
+        [TestCase(20, 5, AppleMusicAddItemsAs.Albums)]
+        [TestCase(20, 5, AppleMusicAddItemsAs.Artists)]
+        public void metadata_server_that_is_down_fails_the_sync(int artists, int lookups, AppleMusicAddItemsAs what)
         {
-            GivenPlaylist(Url1, Enumerable.Range(0, albums).Select(i => new PlaylistTrack("a", "Artist", "Album " + i)).ToArray());
+            _settings.AddItemsAs = (int)what;
+            GivenPlaylist(Url1, Enumerable.Range(0, artists).Select(i => new PlaylistTrack("a", "Artist " + i, "Album")).ToArray());
             GivenPlaylist(Url2);
-            _metadata.Setup(m => m.SearchArtists("Artist")).Throws(new MetadataLookupException("503"));
+            _metadata.Setup(m => m.SearchArtists(It.IsAny<string>())).Throws(new MetadataLookupException("503"));
 
             Assert.Throws<MetadataLookupException>(() => _subject.Fetch());
 
-            _metadata.Verify(m => m.SearchArtists("Artist"), Times.Exactly(lookups));
+            _metadata.Verify(m => m.SearchArtists(It.IsAny<string>()), Times.Exactly(lookups));
             _status.Verify(s => s.RecordFailure(7, It.IsAny<TimeSpan>()), Times.Once());
+        }
+
+        [Test]
+        public void one_artist_the_server_fails_on_does_not_stop_the_rest()
+        {
+            GivenPlaylist(Url1, Enumerable.Range(0, 20).Select(i => new PlaylistTrack("a", "Broken", "Album " + i)).ToArray());
+            GivenPlaylist(Url2, Enumerable.Range(0, 9).Select(i => new PlaylistTrack("a", "Fine " + i, "Record " + i)).ToArray());
+            _metadata.Setup(m => m.SearchArtists("Broken")).Throws(new MetadataLookupException("500"));
+
+            _subject.Fetch().Should().HaveCount(9);
+        }
+
+        [Test]
+        public void artists_get_their_ids_and_unknown_ones_are_left_out()
+        {
+            _settings.AddItemsAs = (int)AppleMusicAddItemsAs.Artists;
+            GivenPlaylist(Url1, new PlaylistTrack("a", "Known & Unknown", "x", null, new[] { "Known", "Unknown" }));
+            GivenPlaylist(Url2);
+            _metadata.Setup(m => m.SearchArtists("Known")).Returns(new[] { new MetadataArtist("other", "Knowing", Array.Empty<string>()), new MetadataArtist("k", "Known", Array.Empty<string>()) });
+
+            _subject.Fetch().Select(i => (i.Artist, i.ArtistMusicBrainzId, i.Album)).Should().Equal(("Known", "k", null));
+        }
+
+        [Test]
+        public void one_album_found_twice_is_listed_once()
+        {
+            GivenPlaylist(Url1, new PlaylistTrack("a", "Artist", "Album (Deluxe)"), new PlaylistTrack("b", "Artist", "Album"));
+            GivenPlaylist(Url2);
+            _metadata.Setup(m => m.SearchAlbums("Album (Deluxe)", "Artist")).Returns(_metadata.Object.SearchAlbums("Album", "Artist"));
+
+            _subject.Fetch().Should().ContainSingle();
         }
 
         [Test]
