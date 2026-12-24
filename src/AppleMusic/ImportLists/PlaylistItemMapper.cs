@@ -20,7 +20,11 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
     /// <param name="Artist">First artist credited.</param>
     /// <param name="Title">Title without Apple's " - Single" or " - EP".</param>
     /// <param name="Kind">What Apple calls it.</param>
-    public record PlaylistAlbum(string Artist, string Title, ReleaseKind Kind);
+    public record PlaylistAlbum(string Artist, string Title, ReleaseKind Kind)
+    {
+        /// <summary>The playlist has the song that the release is named after.</summary>
+        public bool HasTitleSong { get; init; }
+    }
 
     /// <summary>Turns the songs of a playlist into the unique albums or artists on it.</summary>
     public static class PlaylistItemMapper
@@ -47,7 +51,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             return tracks.Select(ToAlbum)
                 .Where(a => a != null)
                 .GroupBy(a => a.Artist + "\u001f" + a.Title, StringComparer.OrdinalIgnoreCase)
-                .Select(same => same.MinBy(a => a.Kind))
+                .Select(same => same.MinBy(a => a.Kind) with { HasTitleSong = same.Any(a => a.HasTitleSong) })
                 .ToList();
         }
 
@@ -56,7 +60,10 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             var artist = AlbumArtist(track)?.Trim();
             var title = CleanAlbumTitle(track.Album);
 
-            return string.IsNullOrEmpty(artist) || string.IsNullOrEmpty(title) ? null : new PlaylistAlbum(artist, title, KindOf(track.Album));
+            return string.IsNullOrEmpty(artist) || string.IsNullOrEmpty(title) ? null : new PlaylistAlbum(artist, title, KindOf(track.Album))
+            {
+                HasTitleSong = title.Equals(track.Title?.Trim(), StringComparison.OrdinalIgnoreCase)
+            };
         }
 
         private static ReleaseKind KindOf(string album)
