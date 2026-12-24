@@ -27,7 +27,7 @@ Settings > Import Lists > + > **Apple Music Playlist**.
 | Setting | Meaning |
 | --- | --- |
 | Playlist URLs | One or more `https://music.apple.com/<country>/playlist/<name>/pl.<id>` links. |
-| Add Items As | **Albums** (default): each song becomes the album it is on, de-duplicated. **Artists**: only the artists, with each artist of a collaboration on their own (library playlists give only the combined name). |
+| Add Items As | **Albums** (default): each song becomes the album it is on, de-duplicated. **Artists**: only the artists, with each artist of a collaboration on their own (library playlists give only joint names; see the notes below). |
 | Read Past 300 Songs (advanced) | On by default. See "How it reads Apple Music". |
 | Library Playlists | Optional. Names (or `p.` ids) of playlists in your own library, public or private. |
 | Apple Music User Token | Needed only for Library Playlists. |
