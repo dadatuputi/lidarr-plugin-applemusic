@@ -115,7 +115,7 @@ pull requests that change the plugin. Private playlists need a personal token, s
 `tests/e2e/e2e.py private` by hand with Docker.
 
 To build locally anyway: `git submodule update --init --recursive`, then
-`dotnet build Lidarr.Plugin.AppleMusic.sln -c Release` (.NET 8 SDK).
+`dotnet build Lidarr.Plugin.AppleMusic.sln @Directory.Build.rsp -c Release` (.NET 8 SDK).
 
 Layout follows [Tubifarry](https://github.com/TypNull/Tubifarry).
 
