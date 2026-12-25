@@ -29,6 +29,10 @@ on:
         description: "all, or oldest for only the oldest supported Lidarr"
         type: string
         required: true
+      version:
+        description: Version to stamp on a plugin built from source. Empty for a throwaway one.
+        type: string
+        default: ""
     outputs:
       min-lidarr-version:
         value: ${{ jobs.plugin.outputs.oldest }}
@@ -92,6 +96,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WANT: ${{ inputs.plugin || 'released' }}
+          VERSION: ${{ inputs.version }}
         run: |
           tag=""
           if [ "$WANT" = released ]; then
@@ -102,9 +107,8 @@ jobs:
             echo "tested=plugin release $tag" >> "$GITHUB_OUTPUT"
             echo "released=true" >> "$GITHUB_OUTPUT"
           else
-            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version="${GITHUB_REF#refs/tags/v}"; else version="0.0.$GITHUB_RUN_NUMBER"; fi
             echo "tested=plugin built from commit ${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
-            echo "version=$version" >> "$GITHUB_OUTPUT"
+            echo "version=${VERSION:-0.0.$GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
