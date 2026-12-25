@@ -453,6 +453,8 @@ namespace AppleMusic.Test
             _metadata.Setup(m => m.GetEditions("a")).Returns(WithSongs("Main Theme"));
 
             Match("Lila", "Main Theme (From “Film: Part 2”)", ReleaseKind.Single, "Main Theme (From “Film: Part 2”)").Should().Be(expected);
+            Match("Lila", "Main Theme (From “Live”/Soundtrack Version)", ReleaseKind.Single, "Main Theme").Should().Be(expected);
+            Match("Lila", "Main Theme (From “Film” - Live)", ReleaseKind.Single, "Main Theme").Should().BeNull();
         }
 
         [TestCase("Live", null)]

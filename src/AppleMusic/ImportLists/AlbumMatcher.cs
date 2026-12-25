@@ -37,8 +37,8 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         private const string SoundtrackWords =
             @"(\b(the|a|an|and|by|from|inspired|music|original|soundtrack|motion|picture|film|movie|television|tv|series|hbo|netflix|amazon|miramax)\b\W*)+$";
 
-        // Also the film or series that a song is from: (From "Title").
-        private static readonly Regex SoundtrackBrackets = new(@"^\W*from\s+[""\u201C]|^\W*" + SoundtrackWords.Replace("(the|", "(score|the|"), RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        // Also the film or series that a song is from: (From "Title"), but not (From "Title" - Live).
+        private static readonly Regex SoundtrackBrackets = new(@"^\W*from\s+[""\u201C](?!.*[""\u201D].*\b(live|remix(es|ed)?|acoustic|instrumental|demo|karaoke|cover)\b)|^\W*" + SoundtrackWords.Replace("(the|", "(score|the|"), RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex SoundtrackSuffix = new(@":\s" + SoundtrackWords, RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // Even next to a word from the list above: "(Live Deluxe Edition)".
