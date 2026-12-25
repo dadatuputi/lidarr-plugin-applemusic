@@ -29,7 +29,8 @@ namespace AppleMusic.Test
             // A server that knows every artist and album.
             _metadata = new Mock<ILidarrMetadata>();
             _metadata.Setup(m => m.SearchArtists(It.IsAny<string>())).Returns(Array.Empty<MetadataArtist>());
-            _metadata.Setup(m => m.SearchAlbums(It.IsAny<string>(), It.IsAny<string>()))
+            _metadata.Setup(m => m.SearchAlbums(It.IsAny<string>(), null)).Returns(Array.Empty<MetadataAlbum>());
+            _metadata.Setup(m => m.SearchAlbums(It.IsAny<string>(), It.IsNotNull<string>()))
                      .Returns((string title, string artist) => new[] { new MetadataAlbum("id of " + title, title, "Album", Array.Empty<string>(), null, new MetadataArtist("id of " + artist, artist, Array.Empty<string>())) });
             _status = new Mock<IImportListStatusService>();
             _settings = new AppleMusicPlaylistSettings { PlaylistUrls = new[] { Url1, Url2 } };

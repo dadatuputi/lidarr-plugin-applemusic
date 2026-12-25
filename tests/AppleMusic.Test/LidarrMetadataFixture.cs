@@ -52,7 +52,7 @@ namespace AppleMusic.Test
         [Test]
         public void album_search_gives_the_artist_of_each_album()
         {
-            GivenAnswers((HttpStatusCode.OK, """[{"id":"b","title":"ICEMAN","type":"Album","artistid":"a","artists":[{"id":"z","artistname":"Guest"},{"id":"a","artistname":"Drake","artistaliases":["Drizzy"]}]}]"""));
+            GivenAnswers((HttpStatusCode.OK, """[{"id":"b","title":"ICEMAN","type":"Album","artistid":"a","artists":[{"id":"z","artistname":"Guest"},{"id":"a","artistname":"Drake","artistaliases":["Drizzy"]}],"Releases":[{"Title":"ICEMAN (Deluxe)","Tracks":[{"TrackName":"Intro"}]},{"Title":"ICEMAN"}]}]"""));
 
             var album = _subject.SearchAlbums("ICEMAN ", "Drake").Single();
 
@@ -60,6 +60,7 @@ namespace AppleMusic.Test
             album.Artist.Id.Should().Be("a");
             album.Artist.Aliases.Should().Equal("Drizzy");
             album.Everyone.Select(a => a.Name).Should().Equal("Guest", "Drake");
+            album.Editions.Select(e => (e.Title, string.Join(", ", e.Songs))).Should().Equal(("ICEMAN (Deluxe)", "Intro"), ("ICEMAN", ""));
         }
 
         [Test]
@@ -93,7 +94,7 @@ namespace AppleMusic.Test
         {
             GivenAnswers((HttpStatusCode.NotFound, ""));
 
-            _subject.GetEditionTitles("gone").Should().BeEmpty();
+            _subject.GetEditions("gone").Should().BeEmpty();
         }
     }
 }

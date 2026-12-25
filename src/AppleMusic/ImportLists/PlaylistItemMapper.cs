@@ -22,8 +22,11 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
     /// <param name="Kind">What Apple calls it.</param>
     public record PlaylistAlbum(string Artist, string Title, ReleaseKind Kind)
     {
+        /// <summary>Titles of the playlist's songs that are on it.</summary>
+        public IReadOnlyList<string> Songs { get; init; } = Array.Empty<string>();
+
         /// <summary>The playlist has the song that the release is named after.</summary>
-        public bool HasTitleSong { get; init; }
+        public bool HasTitleSong => Songs.Any(s => s.Equals(Title, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Turns the songs of a playlist into the unique albums or artists on it.</summary>
@@ -51,7 +54,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             return tracks.Select(ToAlbum)
                 .Where(a => a != null)
                 .GroupBy(a => a.Artist + "\u001f" + a.Title, StringComparer.OrdinalIgnoreCase)
-                .Select(same => same.MinBy(a => a.Kind) with { HasTitleSong = same.Any(a => a.HasTitleSong) })
+                .Select(same => same.MinBy(a => a.Kind) with { Songs = same.SelectMany(a => a.Songs).Distinct(StringComparer.OrdinalIgnoreCase).ToList() })
                 .ToList();
         }
 
@@ -62,7 +65,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
 
             return string.IsNullOrEmpty(artist) || string.IsNullOrEmpty(title) ? null : new PlaylistAlbum(artist, title, KindOf(track.Album))
             {
-                HasTitleSong = title.Equals(track.Title?.Trim(), StringComparison.OrdinalIgnoreCase)
+                Songs = string.IsNullOrWhiteSpace(track.Title) ? Array.Empty<string>() : new[] { track.Title.Trim() }
             };
         }
 

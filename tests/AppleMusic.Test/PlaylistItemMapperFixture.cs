@@ -23,10 +23,10 @@ namespace AppleMusic.Test
         {
             var items = PlaylistItemMapper.Albums(Tracks);
 
-            items.Should().Equal(
-                new PlaylistAlbum("Artist 1", "Album X", ReleaseKind.Album),
-                new PlaylistAlbum("Artist 1", "Other Song", ReleaseKind.Single),
-                new PlaylistAlbum("artist 2", "album y", ReleaseKind.Album));
+            items.Select(a => (a.Artist, a.Title, a.Kind, string.Join(", ", a.Songs))).Should().Equal(
+                ("Artist 1", "Album X", ReleaseKind.Album, "Song A, Song B"),
+                ("Artist 1", "Other Song", ReleaseKind.Single, "Song C"),
+                ("artist 2", "album y", ReleaseKind.Album, "Song D, Song E"));
         }
 
         [Test]
