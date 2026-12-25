@@ -6,7 +6,7 @@
     <RootNamespace>Lidarr.Plugin.AppleMusic</RootNamespace>
     <AssemblyName>Lidarr.Plugin.AppleMusic</AssemblyName>
     <!-- Merging a new version here to main releases it: see build.yml. -->
-    <Version Condition="'$(Version)'==''">0.4.0</Version>
+    <Version Condition="'$(Version)'==''">0.4.1</Version>
     <AssemblyVersion Condition="'$(AssemblyVersion)'==''">$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
     <InformationalVersion>$(Version)</InformationalVersion>
