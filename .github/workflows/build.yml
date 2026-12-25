@@ -1,13 +1,14 @@
 name: Build
 
 # Builds the plugin, runs its unit tests and runs it in real Lidarr versions, all through lidarr-compat.yml. Pull
-# requests test the oldest supported version, the newest five and any new one; main and releases test the oldest supported one. Tags like v1.2.3 then publish a release that
-# Lidarr's System > Plugins page can install from this repo's URL.
+# requests test the oldest supported version, the newest five and any new one; main tests the oldest supported one.
+#
+# When <Version> in AppleMusic.csproj has no release yet, a passing build of main tags its commit and publishes a release
+# that Lidarr's System > Plugins page can install from this repo's URL. So merging a new <Version> is what releases it.
 on:
   push:
     branches: [main]
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
-    paths-ignore: ["**.md", LICENSE] # GitHub ignores this for tags
+    paths-ignore: ["**.md", LICENSE]
   pull_request:
     paths-ignore: ["**.md", LICENSE]
   workflow_dispatch:
@@ -21,22 +22,48 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      unreleased: ${{ steps.version.outputs.unreleased }} # empty when this version is already out
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check whether this version is released
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(dotnet msbuild src/AppleMusic/AppleMusic.csproj -getProperty:Version)
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::<Version> must look like 1.2.3, not '$version'"; exit 1
+          fi
+          releases=$(gh release list --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName')
+          if grep -qxF "v$version" <<< "$releases"; then
+            echo "v$version is already released, so there is nothing to publish."
+          else
+            echo "::notice::v$version is not released yet. It is published once this is on main and its tests pass."
+            echo "unreleased=$version" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
+    needs: version
     uses: ./.github/workflows/lidarr-compat.yml
     with:
       called: true
       plugin: source
+      version: ${{ needs.version.outputs.unreleased }}
       versions: ${{ github.event_name == 'pull_request' && 'all' || 'oldest' }}
     permissions:
       contents: read
       issues: write # lidarr-compat.yml asks for it, but opens no issue when called from here
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    if: github.ref == 'refs/heads/main' && needs.version.outputs.unreleased != ''
+    needs: [version, test]
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: write # to create the tag and the release
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -44,15 +71,19 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.version.outputs.unreleased }}
           MIN_LIDARR_VERSION: ${{ needs.test.outputs.min-lidarr-version }}
         run: |
-          # Guards against tagging a commit that never reached main.
-          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
-          if [ "$status" != identical ] && [ "$status" != behind ]; then
-            echo "::error::$GITHUB_REF_NAME is not on main"; exit 1
+          # Tag the tested commit here, because "gh release create" would tag whatever main has become by now. GitHub
+          # refuses to create a tag that exists. That is fine only when a failed run is repeated for the same commit.
+          if ! gh api "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" --silent; then
+            tagged=$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)
+            if [ "$tagged" != "$GITHUB_SHA" ]; then
+              echo "::error::$TAG already exists on another commit ($tagged). Raise <Version> instead of moving the tag."; exit 1
+            fi
           fi
           # Lidarr reads "Minimum Lidarr Version" from the release body and needs a *.net8.0.zip (Lidarr 3) or *.net10.0.zip (Lidarr 4) asset
           # on a release that targets main.
-          gh release create "$GITHUB_REF_NAME" *.zip --repo "$GITHUB_REPOSITORY" --target main --verify-tag \
-            --title "$GITHUB_REF_NAME" \
+          gh release create "$TAG" ./*.zip --target main --verify-tag --title "$TAG" \
             --notes "Minimum Lidarr Version: ${MIN_LIDARR_VERSION}"

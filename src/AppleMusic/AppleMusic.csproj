@@ -5,7 +5,8 @@
     <Nullable>disable</Nullable>
     <RootNamespace>Lidarr.Plugin.AppleMusic</RootNamespace>
     <AssemblyName>Lidarr.Plugin.AppleMusic</AssemblyName>
-    <Version Condition="'$(Version)'==''">0.1.0</Version>
+    <!-- Merging a new version here to main releases it: see build.yml. -->
+    <Version Condition="'$(Version)'==''">0.3.0</Version>
     <AssemblyVersion Condition="'$(AssemblyVersion)'==''">$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
     <InformationalVersion>$(Version)</InformationalVersion>
