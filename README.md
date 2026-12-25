@@ -41,17 +41,22 @@ you don't want, press **Search All** there for the rest, then turn **Search for 
 
 Notes:
 
-- Albums are matched by looking through the artist's releases on Lidarr's own metadata server, and Lidarr gets
-  the exact id of each. An album that isn't there is skipped, not replaced by something similar, and is
-  tried again at the next sync. Lidarr's log names each one skipped.
+- Albums are matched by looking through the artist's releases on Lidarr's own metadata server, and Lidarr gets the exact
+  id of each. An album that isn't there is skipped and tried again at the next sync. Lidarr's log names each one
+  skipped.
 - Library playlists give joint names such as "Artist A & Artist B". The plugin looks up the whole name first, then each
-  artist in it. It takes an album only if it is the only one of that title
-  among all of them. If the server doesn't know everyone in the name, an artist who shares a name with others isn't used.
-- If several of an artist's albums fit equally well (all with the same title), the plugin skips them rather than guess; of
-  singles and EPs it takes the newest. Of two artists with the same name, it takes the first that has the album.
-- A song on someone else's soundtrack, or on a compilation by various artists, is matched to it when Lidarr's metadata
-  server lists the song's artist on it. Lidarr then adds the album's own artist, such as the
-  composer or Various Artists.
+  artist in it. It takes an album only if it is the only one of that title among all of them, or the only one that has
+  the playlist's songs. A song that is named like the album doesn't decide between two artists. If the server doesn't
+  know everyone in the name, an artist who shares a name with others isn't used.
+- If several of an artist's albums fit equally well (up to five with the same title, such as Weezer's), the plugin takes
+  the only one that has all the playlist's songs from that album, and otherwise skips them rather than guess; of singles
+  and EPs it takes the newest. Of two artists with the same name, it takes the first that has the album.
+- If only the artist or only the title is written differently ("Lila" and "Lila Moon", or a subtitle added), the album
+  is taken when it has those songs, and one of them isn't just named like the album. Live, remix and demo versions,
+  parts and volumes still count as other albums.
+- A song on someone else's album is matched to it when Lidarr's metadata server lists the song's artist on it, and it is a
+  soundtrack, a compilation by various artists, or an album with that song. Lidarr then adds the album's own artist, such
+  as the composer or Various Artists.
 - A single is matched to a single or EP, and an album to an album or EP. Only if there is none, and the playlist has the
   song that the release is named after, an album is matched to the single of that name or the other way round, as Apple and
   MusicBrainz sometimes disagree on which it is. The artist must then be the only one of that name. A deluxe
@@ -113,8 +118,9 @@ there is one, it runs the latest plugin release (or, before the first release, a
 version, the oldest supported version and the newest five others, then opens an issue labelled
 `lidarr-update` with the results, assigned to the repo owner. A version without a clear result (it could not be tested, or
 the oldest supported version failed too) is tried again the next day. Pull requests run the same tests without opening an issue; pushes to main, releases included,
-test only the oldest supported version. GitHub only runs the daily check from the repo's default branch, and pauses it
-after 60 days without activity in the repo. If it stops, turn it on again in the Actions tab.
+test only the oldest supported version. GitHub only runs the daily check from the repo's default branch, and turns it
+off after 60 days without activity in the repo. `keepalive.yml` renews it twice a month while it is still on, which
+should prevent that. If it still stops, enable it in the Actions tab.
 
 `.github/workflows/e2e.yml` takes the whole path a user takes, on Lidarr 3 and 4: install from the Plugins page,
 set up a list in the browser, sync public playlists, then failures, update and uninstall (`tests/e2e/`). It runs on

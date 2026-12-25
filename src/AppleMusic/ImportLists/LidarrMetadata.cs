@@ -38,11 +38,10 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         public IReadOnlyList<MetadataAlbum> SearchAlbums(string title, string artist) =>
             OrEmpty(Get<List<AlbumJson>>("search", ("type", "album"), ("query", Query(title)), ("artist", Query(artist)), ("includeTracks", "1")))
                 .Select(a => (Album: a, Everyone: OrEmpty(a.Artists).Select(ToArtist).ToList()))
-                .Select(a => ToAlbum(a.Album) with { Artist = a.Everyone.Find(p => p.Id == a.Album.ArtistId), Everyone = a.Everyone })
+                .Select(a => ToAlbum(a.Album) with { Artist = a.Everyone.Find(p => p.Id == a.Album.ArtistId), Everyone = a.Everyone, Editions = ToEditions(a.Album) })
                 .ToList();
 
-        public IReadOnlyList<string> GetEditionTitles(string albumId) =>
-            OrEmpty(Get<AlbumJson>("album/" + albumId)?.Releases).Select(r => r.Title).ToList();
+        public IReadOnlyList<MetadataEdition> GetEditions(string albumId) => ToEditions(Get<AlbumJson>("album/" + albumId));
 
         // Lidarr sends its searches in lower case too.
         private static string Query(string text) => text?.Trim().ToLowerInvariant();
@@ -101,6 +100,9 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         private static MetadataAlbum ToAlbum(AlbumJson a) =>
             new(a.Id, a.Title, a.Type, a.SecondaryTypes ?? new List<string>(), a.ReleaseDate);
 
+        private static List<MetadataEdition> ToEditions(AlbumJson a) =>
+            OrEmpty(a?.Releases).Select(r => new MetadataEdition(r.Title, OrEmpty(r.Tracks).Select(t => t.TrackName).ToList())).ToList();
+
         private class ArtistJson
         {
             public string Id { get; set; }
@@ -124,6 +126,12 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         private class ReleaseJson
         {
             public string Title { get; set; }
+            public List<TrackJson> Tracks { get; set; }
+        }
+
+        private class TrackJson
+        {
+            public string TrackName { get; set; }
         }
     }
 }

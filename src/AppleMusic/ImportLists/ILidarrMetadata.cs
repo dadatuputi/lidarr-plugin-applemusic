@@ -10,9 +10,14 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
     /// <param name="Type">Album, EP, Single, Broadcast or Other.</param>
     /// <param name="SecondaryTypes">Such as Live, Remix or Compilation. Empty for a studio album.</param>
     /// <param name="ReleaseDate">First release, or null if unknown.</param>
-    /// <param name="Artist">The album's artist. Set only for search results.</param>
+    /// <param name="Artist">The album's artist, or null if the call was for the albums of one.</param>
     /// <param name="Everyone">Every artist on the album, guests too. Set only for search results.</param>
-    public record MetadataAlbum(string Id, string Title, string Type, IReadOnlyList<string> SecondaryTypes, DateTime? ReleaseDate, MetadataArtist Artist = null, IReadOnlyList<MetadataArtist> Everyone = null);
+    /// <param name="Editions">Its releases. Set only for search results.</param>
+    public record MetadataAlbum(string Id, string Title, string Type, IReadOnlyList<string> SecondaryTypes, DateTime? ReleaseDate, MetadataArtist Artist = null, IReadOnlyList<MetadataArtist> Everyone = null, IReadOnlyList<MetadataEdition> Editions = null);
+
+    /// <param name="Title">Title of this edition, which can differ from the album's own.</param>
+    /// <param name="Songs">Titles of the songs on it.</param>
+    public record MetadataEdition(string Title, IReadOnlyList<string> Songs);
 
     /// <summary>Lidarr's metadata server did not answer.</summary>
     public class MetadataLookupException : Exception
@@ -38,7 +43,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         /// </summary>
         IReadOnlyList<MetadataAlbum> SearchAlbums(string title, string artist);
 
-        /// <summary>The titles of the album's editions, which can differ from the album's own.</summary>
-        IReadOnlyList<string> GetEditionTitles(string albumId);
+        /// <summary>The album's editions with their songs.</summary>
+        IReadOnlyList<MetadataEdition> GetEditions(string albumId);
     }
 }
