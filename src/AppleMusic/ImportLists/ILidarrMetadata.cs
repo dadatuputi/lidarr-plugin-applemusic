@@ -8,7 +8,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
     /// <param name="Id">MusicBrainz release group id, which is what Lidarr calls an album.</param>
     /// <param name="Title">Album title.</param>
     /// <param name="Type">Album, EP, Single, Broadcast or Other.</param>
-    /// <param name="SecondaryTypes">Such as Live, Remix or Compilation. Empty for a studio album.</param>
+    /// <param name="SecondaryTypes">Such as Live, Remix or Compilation, and Bootleg if it was never released officially. Empty for a studio album.</param>
     /// <param name="ReleaseDate">First release, or null if unknown.</param>
     /// <param name="Artist">The album's artist, or null if the call was for the albums of one.</param>
     /// <param name="Everyone">Every artist on the album, guests too. Set only for search results.</param>

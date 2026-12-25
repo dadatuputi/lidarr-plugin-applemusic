@@ -43,6 +43,14 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
 
         public IReadOnlyList<MetadataEdition> GetEditions(string albumId) => ToEditions(Get<AlbumJson>("album/" + albumId));
 
+        // Famous bands have many, some named like a real album. Apple sells few of them. An artist's albums have the statuses as a
+        // list, and search results have one per release.
+        private static bool IsBootleg(AlbumJson album)
+        {
+            var statuses = OrEmpty(album.ReleaseStatuses).Concat(OrEmpty(album.Releases).Select(r => r.Status)).ToList();
+            return statuses.Count > 0 && statuses.All(s => s == "Bootleg");
+        }
+
         // Lidarr sends its searches in lower case too.
         private static string Query(string text) => text?.Trim().ToLowerInvariant();
 
@@ -98,7 +106,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         private static MetadataArtist ToArtist(ArtistJson a) => new(a.Id, a.ArtistName, a.ArtistAliases ?? new List<string>());
 
         private static MetadataAlbum ToAlbum(AlbumJson a) =>
-            new(a.Id, a.Title, a.Type, a.SecondaryTypes ?? new List<string>(), a.ReleaseDate);
+            new(a.Id, a.Title, a.Type, OrEmpty(a.SecondaryTypes).Concat(IsBootleg(a) ? new[] { "Bootleg" } : Array.Empty<string>()).ToList(), a.ReleaseDate);
 
         private static List<MetadataEdition> ToEditions(AlbumJson a) =>
             OrEmpty(a?.Releases).Select(r => new MetadataEdition(r.Title, OrEmpty(r.Tracks).Select(t => t.TrackName).ToList())).ToList();
@@ -119,6 +127,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             public string Type { get; set; }
             public List<string> SecondaryTypes { get; set; }
             public DateTime? ReleaseDate { get; set; }
+            public List<string> ReleaseStatuses { get; set; }
             public List<ArtistJson> Artists { get; set; }
             public List<ReleaseJson> Releases { get; set; }
         }
@@ -126,6 +135,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         private class ReleaseJson
         {
             public string Title { get; set; }
+            public string Status { get; set; }
             public List<TrackJson> Tracks { get; set; }
         }
 

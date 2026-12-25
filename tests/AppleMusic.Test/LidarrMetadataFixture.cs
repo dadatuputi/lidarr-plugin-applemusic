@@ -40,27 +40,29 @@ namespace AppleMusic.Test
         public void reads_the_albums_of_an_artist()
         {
             // The server writes this part in Pascal case and the rest in lower case.
-            GivenAnswers((HttpStatusCode.OK, """{"id":"a","artistname":"Drake","Albums":[{"Id":"b","Title":"ICEMAN","Type":"Album","ReleaseDate":"2026-05-15","SecondaryTypes":["Live"]},{"Id":"c","Title":"X","Type":"EP","ReleaseDate":null}]}"""));
+            GivenAnswers((HttpStatusCode.OK, """{"id":"a","artistname":"Drake","Albums":[{"Id":"b","Title":"ICEMAN","Type":"Album","ReleaseDate":"2026-05-15","SecondaryTypes":["Live"]},{"Id":"c","Title":"X","Type":"EP","ReleaseDate":null},{"Id":"d","Title":"X","Type":"EP","ReleaseStatuses":["Bootleg"]}]}"""));
 
             var albums = _subject.GetAlbums("a");
 
             _urls.Should().Equal("https://metadata.test/artist/a");
-            albums.Select(x => (x.Id, x.Title, x.Type, x.ReleaseDate)).Should().Equal(("b", "ICEMAN", "Album", new DateTime(2026, 5, 15)), ("c", "X", "EP", null));
-            albums[0].SecondaryTypes.Should().Equal("Live");
+            albums.Select(x => (x.Id, x.Title, x.Type, x.ReleaseDate)).Should().Equal(("b", "ICEMAN", "Album", new DateTime(2026, 5, 15)), ("c", "X", "EP", null), ("d", "X", "EP", null));
+            albums.Select(x => string.Join(", ", x.SecondaryTypes)).Should().Equal("Live", "", "Bootleg");
         }
 
         [Test]
         public void album_search_gives_the_artist_of_each_album()
         {
-            GivenAnswers((HttpStatusCode.OK, """[{"id":"b","title":"ICEMAN","type":"Album","artistid":"a","artists":[{"id":"z","artistname":"Guest"},{"id":"a","artistname":"Drake","artistaliases":["Drizzy"]}],"Releases":[{"Title":"ICEMAN (Deluxe)","Tracks":[{"TrackName":"Intro"}]},{"Title":"ICEMAN"}]}]"""));
+            GivenAnswers((HttpStatusCode.OK, """[{"id":"b","title":"ICEMAN","type":"Album","artistid":"a","artists":[{"id":"z","artistname":"Guest"},{"id":"a","artistname":"Drake","artistaliases":["Drizzy"]}],"Releases":[{"Title":"ICEMAN (Deluxe)","Tracks":[{"TrackName":"Intro"}]},{"Title":"ICEMAN","Status":"Bootleg"}]},{"id":"d","title":"X","type":"Album","Releases":[{"Title":"X","Status":"Bootleg"}]}]"""));
 
-            var album = _subject.SearchAlbums("ICEMAN ", "Drake").Single();
+            var albums = _subject.SearchAlbums("ICEMAN ", "Drake");
+            var album = albums[0];
 
             _urls.Should().Equal("https://metadata.test/search?type=album&query=iceman&artist=drake&includeTracks=1");
             album.Artist.Id.Should().Be("a");
             album.Artist.Aliases.Should().Equal("Drizzy");
             album.Everyone.Select(a => a.Name).Should().Equal("Guest", "Drake");
             album.Editions.Select(e => (e.Title, string.Join(", ", e.Songs))).Should().Equal(("ICEMAN (Deluxe)", "Intro"), ("ICEMAN", ""));
+            albums.Select(a => string.Join(", ", a.SecondaryTypes)).Should().Equal("", "Bootleg");
         }
 
         [Test]

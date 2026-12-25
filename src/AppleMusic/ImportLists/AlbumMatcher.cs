@@ -113,13 +113,14 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
                 found = Find(wanted, results.Where(a => IsCredited(a) && (IsCollection(a) || HasSongs(a, wanted))));
             }
 
-            if (found.Count == 0 && wanted.HasTitleSong && OtherKind(wanted.Kind) is { } kind)
+            if (found.Count == 0 && OtherKind(wanted.Kind) is { } kind)
             {
                 // Without the type, a namesake's release of this title fits as well, so only artists without namesakes are looked at.
                 // A live or remix album has another recording, unless Apple's title says that it is one.
                 found = credited
                     .Where(namesakes => namesakes.Count == 1)
                     .SelectMany(namesakes => Find(wanted with { Kind = kind }, AlbumsOf(namesakes[0]).Where(a => a.SecondaryTypes.Count == 0 || OtherRecording.IsMatch(wanted.Title))))
+                    .Where(a => wanted.HasTitleSong || (HasOwnSong(wanted) && HasSongs(a, wanted)))
                     .ToList();
             }
 
@@ -199,8 +200,8 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         }
 
         /// <summary>
-        /// Apple and MusicBrainz sometimes disagree on what is a single. If the playlist has the song that both are named after,
-        /// the other kind almost always has that song too.
+        /// Apple and MusicBrainz sometimes disagree on what is a single. The other kind is taken if it has the
+        /// playlist's songs. If the playlist has the song that both are named after, that is not checked: it almost always does.
         /// </summary>
         private static ReleaseKind? OtherKind(ReleaseKind kind) => kind switch
         {
@@ -307,6 +308,9 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             return editions;
         }
 
+        /// <summary>A studio album comes first, then live albums, compilations and the like, and bootlegs last.</summary>
+        private static int SpecialRank(MetadataAlbum album) => album.SecondaryTypes.Contains("Bootleg") ? int.MaxValue : album.SecondaryTypes.Count;
+
         /// <returns>The albums that fit best: none, one, or several that nothing here tells apart ("Weezer").</returns>
         private static List<MetadataAlbum> Find(PlaylistAlbum wanted, IEnumerable<MetadataAlbum> albums)
         {
@@ -315,7 +319,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
             var best = Titles(wanted.Title)
                 .Select(title => candidates
                     .Where(a => title.IsSoundtrack ? IsSameSoundtrack(a, title.Text, wanted.Title) : IsSameTitle(a, title.Text))
-                    .GroupBy(a => (Type: TypeRank(wanted.Kind, a.Type), a.SecondaryTypes.Count))
+                    .GroupBy(a => (Type: TypeRank(wanted.Kind, a.Type), Special: SpecialRank(a)))
                     .MinBy(same => same.Key)?
                     .OrderByDescending(a => a.ReleaseDate ?? DateTime.MinValue)
                     .ToList())
@@ -337,6 +341,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
                 .Where(a => TypeRank(wanted.Kind, a.Type) != null && Plain(a.Title) is { Length: > 0 } start && title.StartsWith(start, StringComparison.Ordinal))
                 .OrderByDescending(a => a.Title.Length)
                 .ThenBy(a => TypeRank(wanted.Kind, a.Type))
+                .ThenBy(SpecialRank)
                 .Take(MaxEditionLookups)
                 .ToList();
 
@@ -346,7 +351,7 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
                 hits = candidates.Where(a => IsSameRecording(a, wanted) && TitlesWithoutBrackets(wanted).Any(t => IsSame(a.Title, t) && HasOwnSong(wanted, t)) && HasSongs(a, wanted)).ToList();
             }
 
-            return hits.Where(a => a.Type == hits[0].Type && IsSame(a.Title, hits[0].Title)).ToList();
+            return hits.Where(a => a.Type == hits[0].Type && SpecialRank(a) == SpecialRank(hits[0]) && IsSame(a.Title, hits[0].Title)).ToList();
         }
 
         /// <summary>One source may put the artist in the title: "Remixed" and "Shpongle Remixed" by Shpongle.</summary>
@@ -451,8 +456,8 @@ namespace Lidarr.Plugin.AppleMusic.ImportLists
         {
             var plain = new StringBuilder();
             text = WithDigits(text);
-            // Ed Sheeran's "×" is "x" at Apple.
-            foreach (var c in text.Replace("&", "and").Replace('×', 'x').Normalize(NormalizationForm.FormKD))
+            // Ed Sheeran's "×" is "x" at Apple. Unlike "é", the letters after it don't come apart into a plain one and an accent.
+            foreach (var c in text.Replace("&", "and").Replace('×', 'x').Replace('ı', 'i').Replace('ł', 'l').Replace('Ł', 'L').Replace('ø', 'o').Replace('Ø', 'O').Normalize(NormalizationForm.FormKD))
             {
                 // U+0300 to U+036F are the accents of Latin, Greek and Cyrillic. In other scripts such marks are vowels.
                 // U+FE00 to U+FE0F only choose between an emoji's looks.

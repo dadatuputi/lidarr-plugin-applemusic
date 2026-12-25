@@ -473,6 +473,47 @@ namespace AppleMusic.Test
         }
 
         [Test]
+        public void studio_album_comes_before_compilations_named_like_it()
+        {
+            GivenArtist("Lila", Album("1", "Lila", "Album", "2001-01-01", "Compilation"), Album("2", "Lila", "Album", "2001-01-01", "Compilation"),
+                Album("3", "Lila", "Album", "2001-01-01", "Compilation"), Album("a", "Lila"));
+            _metadata.Setup(m => m.GetEditions(It.IsAny<string>())).Returns(WithSongs("Tide"));
+
+            Match("Lila", "Lila (The Blue Album)", songs: "Tide").Should().Be("a");
+        }
+
+        [Test]
+        public void bootleg_is_taken_only_if_there_is_nothing_official()
+        {
+            GivenArtist("Lila", Album("1", "Harbour", "Album", "2026-01-01", "Bootleg"), Album("a", "Harbour", "Album", "2026-01-01", "Compilation", "Mixtape/Street"),
+                Album("b", "Tide", "Album", "2026-01-01", "Bootleg"));
+
+            Match("Lila", "Harbour").Should().Be("a");
+            Match("Lila", "Tide").Should().Be("b");
+        }
+
+        [TestCase("Tide", "a")]
+        [TestCase("Shore", null)]
+        public void single_with_the_songs_is_taken_for_an_album(string song, string expected)
+        {
+            GivenArtist("Lila", Album("a", "Harbour", "Single"));
+            _metadata.Setup(m => m.GetEditions("a")).Returns(WithSongs("Harbour", "Tide"));
+
+            Match("Lila", "Harbour", songs: song).Should().Be(expected);
+            Match("Lila", "Harbour (Deluxe Edition)", songs: "Harbour").Should().BeNull();
+        }
+
+        [TestCase("Işıl Kılıç", "Isil Kilic")]
+        [TestCase("Łukasz Søn", "Lukasz Son")]
+        public void letters_without_a_separate_accent_are_the_same_as_plain_ones(string there, string atApple)
+        {
+            _metadata.Setup(m => m.SearchArtists(atApple)).Returns(new[] { new MetadataArtist("l", there, None) });
+            _metadata.Setup(m => m.GetAlbums("l")).Returns(new[] { Album("a", "Harbour") });
+
+            Match(atApple, "Harbour").Should().Be("a");
+        }
+
+        [Test]
         public void title_song_does_not_decide_between_artists()
         {
             GivenArtist("Lila", Album("a", "Stay", "Single"));
