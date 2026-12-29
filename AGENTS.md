@@ -8,4 +8,4 @@ The documented Apple Music API needs a paid developer membership. The README lis
 Merging a new `<Version>` in `src/AppleMusic/AppleMusic.csproj` to `main` publishes a release that can't be undone for
 people who install it (C5). Ask the owner before each one, and change the version in a pull request of its own.
 
-Commit subjects and pull request titles follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
+Names of commits, pull requests and issues, and release version numbers, follow the shared standards: https://github.com/dadatuputi/tools/blob/main/STANDARDS.md
