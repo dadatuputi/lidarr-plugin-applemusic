@@ -84,6 +84,6 @@ jobs:
             fi
           fi
           # Lidarr reads "Minimum Lidarr Version" from the release body and needs a *.net8.0.zip (Lidarr 3) or *.net10.0.zip (Lidarr 4) asset
-          # on a release that targets main.
-          gh release create "$TAG" ./*.zip --target main --verify-tag --title "$TAG" \
+          # on a release that targets main. GitHub adds what changed since the previous release below that line.
+          gh release create "$TAG" ./*.zip --target main --verify-tag --title "$TAG" --generate-notes \
             --notes "Minimum Lidarr Version: ${MIN_LIDARR_VERSION}"
