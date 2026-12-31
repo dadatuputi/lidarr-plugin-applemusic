@@ -10,6 +10,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import zipfile
 
 OWNER, REPO = "dadatuputi", "lidarr-plugin-applemusic"
 REPO_URL = f"https://github.com/{OWNER}/{REPO}"
@@ -26,8 +27,9 @@ def sh(*args, check=True):
 
 
 class Lidarr:
-    def __init__(self, image, zips, min_lidarr, port=8686):
+    def __init__(self, image, zips, min_lidarr, port=8686, real_github=False):
         self.image, self.zips, self.min_lidarr, self.port = image, pathlib.Path(zips), min_lidarr, port
+        self.real_github = real_github
         self.url = f"http://localhost:{port}"
         self.id = f"e2e-{os.getpid()}"
         self.work = pathlib.Path(tempfile.mkdtemp())
@@ -35,7 +37,8 @@ class Lidarr:
 
     # -- containers --
 
-    def start(self):
+    def start(self, plugin_zip=None):
+        """Starts Lidarr, with the plugin in plugin_zip already installed if given."""
         for i in range(3):
             try:
                 sh("docker", "pull", "-q", self.image)
@@ -48,6 +51,16 @@ class Lidarr:
         (self.work / "config/config.xml").write_text(
             f"<Config><ApiKey>{API_KEY}</ApiKey><AuthenticationMethod>External</AuthenticationMethod>"
             "<LogLevel>trace</LogLevel><AnalyticsEnabled>False</AnalyticsEnabled></Config>")
+        if plugin_zip:
+            zipfile.ZipFile(plugin_zip).extractall(self.work / "config/plugins" / OWNER / REPO)
+        github = [] if self.real_github else self._start_github()
+        sh("docker", "run", "-d", "--name", self.id, *github, "-p", f"127.0.0.1:{self.port}:8686",
+           "-e", f"PUID={os.getuid()}", "-e", f"PGID={os.getgid()}", "-e", "TZ=Etc/UTC",
+           "-v", f"{self.work / 'config'}:/config", "-v", f"{self.work / 'music'}:/music", self.image)
+        self.wait_ready()
+
+    def _start_github(self):
+        """Starts the stand-in GitHub. Returns the docker options that make Lidarr use it."""
         self._certificates()
         self.publish(self.build_version())
         sh("docker", "network", "create", self.id)
@@ -55,11 +68,7 @@ class Lidarr:
            "--network-alias", "api.github.com", "--network-alias", "github.com",
            "-v", f"{self.data}:/data:ro", "-v", f"{HERE / 'fake_github.py'}:/fake_github.py:ro",
            "python:3-alpine", "python", "/fake_github.py")
-        sh("docker", "run", "-d", "--name", self.id, "--network", self.id, "-p", f"127.0.0.1:{self.port}:8686",
-           "-e", f"PUID={os.getuid()}", "-e", f"PGID={os.getgid()}", "-e", "TZ=Etc/UTC",
-           "-v", f"{self.work / 'config'}:/config", "-v", f"{self.work / 'music'}:/music",
-           "-v", f"{self.data / 'bundle.crt'}:/etc/ssl/certs/ca-certificates.crt:ro", self.image)
-        self.wait_ready()
+        return ["--network", self.id, "-v", f"{self.data / 'bundle.crt'}:/etc/ssl/certs/ca-certificates.crt:ro"]
 
     def stop(self):
         sh("docker", "rm", "-f", self.id, f"{self.id}-github", check=False)
@@ -83,6 +92,10 @@ class Lidarr:
         """Everything Lidarr logged, trace level included."""
         files = sorted((self.work / "config/logs").glob("*.txt"))
         return sh("docker", "logs", self.id) + "".join(f.read_text(errors="replace") for f in files)
+
+    def print_problems(self):
+        errors = [line for line in self.log().splitlines() if re.search(r"\|(Warn|Error|Fatal)\||plugin", line, re.I)]
+        print("::group::Lidarr log (warnings and errors)", *errors[-80:], "::endgroup::", sep="\n")
 
     def _certificates(self):
         d = self.data
@@ -162,6 +175,11 @@ class Lidarr:
             db.execute("UPDATE ImportLists SET Settings = ? WHERE Id = ?", (json.dumps({**saved, **settings}), list_id))
         sh("docker", "start", self.id)
         self.wait_ready()
+
+    def add_root_folder(self):
+        self.call("POST", "rootfolder", {
+            "name": "Music", "path": "/music", "defaultQualityProfileId": 1, "defaultMetadataProfileId": 1,
+            "defaultMonitorOption": "none", "defaultNewItemMonitorOption": "none"})
 
     def test_list(self, config):
         """Presses the list's Test button. Returns the error messages, empty when it passed."""

@@ -102,9 +102,7 @@ def public(lidarr, report):
     if not report.check("Install from System > Plugins", install):
         return
 
-    lidarr.call("POST", "rootfolder", {
-        "name": "Music", "path": "/music", "defaultQualityProfileId": 1, "defaultMetadataProfileId": 1,
-        "defaultMonitorOption": "none", "defaultNewItemMonitorOption": "none"})
+    lidarr.add_root_folder()
 
     def set_up():
         with Browser(lidarr.url, shots) as ui:
@@ -287,9 +285,7 @@ def public(lidarr, report):
 def private(lidarr, report):
     token = os.environ["APPLE_MUSIC_USER_TOKEN"].strip()
     install_by_api(lidarr)
-    lidarr.call("POST", "rootfolder", {
-        "name": "Music", "path": "/music", "defaultQualityProfileId": 1, "defaultMetadataProfileId": 1,
-        "defaultMonitorOption": "none", "defaultNewItemMonitorOption": "none"})
+    lidarr.add_root_folder()
     config = lidarr.list_config("Private", libraryPlaylists=[PRIVATE_PLAYLIST], userToken=token)
 
     def reads():
@@ -356,8 +352,7 @@ def main():
         report.check("Finish the run", lambda: (_ for _ in ()).throw(e))
     finally:
         if report.failed and mode == "public":
-            errors = [line for line in lidarr.log().splitlines() if re.search(r"\|(Warn|Error|Fatal)\||plugin", line, re.I)]
-            print("::group::Lidarr log (warnings and errors)", *errors[-80:], "::endgroup::", sep="\n")
+            lidarr.print_problems()
         report.save(f"{mode.capitalize()} playlists on {image}")
         lidarr.stop()
     sys.exit(report.failed)
