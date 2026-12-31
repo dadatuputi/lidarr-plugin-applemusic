@@ -9,8 +9,7 @@ on:
   push:
     branches: [main]
     paths-ignore: ["**.md", LICENSE]
-  pull_request:
-    paths-ignore: ["**.md", LICENSE]
+  pull_request: # Every one: a required check that never runs blocks the merge.
   workflow_dispatch:
 
 permissions:
@@ -58,6 +57,18 @@ jobs:
       contents: read
       issues: write # lidarr-compat.yml asks for it, but opens no issue when called from here
 
+  # One name to require before a merge, as the tested Lidarr versions change. Without always() it would be skipped after a
+  # failure, and GitHub counts a skipped check as passed.
+  passed:
+    if: always()
+    needs: [version, test]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: '[ "$RESULTS" = "success success" ]'
+        env:
+          RESULTS: ${{ needs.version.result }} ${{ needs.test.result }}
+
   release:
     if: github.ref == 'refs/heads/main' && needs.version.outputs.unreleased != ''
     needs: [version, test]
@@ -87,3 +98,9 @@ jobs:
           # on a release that targets main. GitHub adds what changed since the previous release below that line.
           gh release create "$TAG" ./*.zip --target main --verify-tag --title "$TAG" --generate-notes \
             --notes "Minimum Lidarr Version: ${MIN_LIDARR_VERSION}"
+
+  check-release:
+    needs: [version, release]
+    uses: ./.github/workflows/check-release.yml
+    with:
+      version: ${{ needs.version.outputs.unreleased }}

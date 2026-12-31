@@ -124,13 +124,19 @@ should prevent that. If it still stops, enable it in the Actions tab.
 
 `.github/workflows/e2e.yml` takes the whole path a user takes, on Lidarr 3 and 4: install from the Plugins page,
 set up a list in the browser, sync public playlists, then failures, update and uninstall (`tests/e2e/`). It runs on
-pull requests that change the plugin. Private playlists need a personal token, so CI does not test them; run
+every pull request. Private playlists need a personal token, so CI does not test them; run
 `tests/e2e/e2e.py private` by hand with Docker.
 
 To build locally anyway: `git submodule update --init --recursive`, then
 `dotnet build Lidarr.Plugin.AppleMusic.sln @Directory.Build.rsp -c Release` (.NET 8 SDK).
 
 Layout follows [Tubifarry](https://github.com/TypNull/Tubifarry).
+
+`.github/workflows/check-release.yml` runs after each release. It installs the published release from GitHub on Lidarr 3
+and 4, both new and as an update from the release before it.
+
+To require the tests before a merge to `main`, require the checks `passed`, `build`, `Lidarr 3` and `Lidarr 4`. The names of the
+others change with the Lidarr versions.
 
 ## Disclosure
 

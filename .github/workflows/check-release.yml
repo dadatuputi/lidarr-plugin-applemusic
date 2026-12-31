@@ -1,0 +1,51 @@
+name: Check a published release
+
+# Installs the newest release from GitHub, the way a user does, in throwaway Lidarr containers: new, and as an update from the
+# release before it. See tests/e2e/check_release.py. build.yml calls it after each release. On a pull request it only
+# tests the check itself, against the release that is out.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The release that was just published, such as 1.2.3
+        type: string
+        required: true
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/check-release.yml"
+      - "tests/e2e/check_release.py"
+      - "tests/e2e/lidarr.py"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Release on Lidarr ${{ matrix.lidarr }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lidarr: "3"
+            image: lscr.io/linuxserver/lidarr:3.1.6.5079-ls47
+          - lidarr: "4"
+            image: lscr.io/linuxserver/lidarr:develop-version-4.0.0.5292
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the release before it
+        id: releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          tags=$(gh release list --limit 10 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName')
+          new=${VERSION:+v$VERSION}
+          new=${new:-$(head -1 <<< "$tags")}
+          old=$(grep -vxF "$new" <<< "$tags" | head -1)
+          gh release download "$old" --pattern '*.zip' --dir old
+          echo "old=${old#v}" >> "$GITHUB_OUTPUT"
+          echo "new=${new#v}" >> "$GITHUB_OUTPUT"
+      - run: python tests/e2e/check_release.py "${{ matrix.image }}" old "${{ steps.releases.outputs.old }}" "${{ steps.releases.outputs.new }}" out

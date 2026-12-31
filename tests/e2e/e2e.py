@@ -102,9 +102,7 @@ def public(lidarr, report):
     if not report.check("Install from System > Plugins", install):
         return
 
-    lidarr.call("POST", "rootfolder", {
-        "name": "Music", "path": "/music", "defaultQualityProfileId": 1, "defaultMetadataProfileId": 1,
-        "defaultMonitorOption": "none", "defaultNewItemMonitorOption": "none"})
+    lidarr.add_root_folder()
 
     def set_up():
         with Browser(lidarr.url, shots) as ui:
@@ -287,9 +285,7 @@ def public(lidarr, report):
 def private(lidarr, report):
     token = os.environ["APPLE_MUSIC_USER_TOKEN"].strip()
     install_by_api(lidarr)
-    lidarr.call("POST", "rootfolder", {
-        "name": "Music", "path": "/music", "defaultQualityProfileId": 1, "defaultMetadataProfileId": 1,
-        "defaultMonitorOption": "none", "defaultNewItemMonitorOption": "none"})
+    lidarr.add_root_folder()
     config = lidarr.list_config("Private", libraryPlaylists=[PRIVATE_PLAYLIST], userToken=token)
 
     def reads():
