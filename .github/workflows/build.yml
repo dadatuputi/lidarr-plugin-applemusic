@@ -52,7 +52,7 @@ jobs:
       called: true
       plugin: source
       version: ${{ needs.version.outputs.unreleased }}
-      versions: ${{ github.event_name == 'pull_request' && 'all' || 'oldest' }}
+      versions: ${{ github.event_name == 'push' && 'oldest' || 'all' }}
     permissions:
       contents: read
       issues: write # lidarr-compat.yml asks for it, but opens no issue when called from here

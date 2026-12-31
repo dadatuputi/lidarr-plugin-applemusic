@@ -352,8 +352,7 @@ def main():
         report.check("Finish the run", lambda: (_ for _ in ()).throw(e))
     finally:
         if report.failed and mode == "public":
-            errors = [line for line in lidarr.log().splitlines() if re.search(r"\|(Warn|Error|Fatal)\||plugin", line, re.I)]
-            print("::group::Lidarr log (warnings and errors)", *errors[-80:], "::endgroup::", sep="\n")
+            lidarr.print_problems()
         report.save(f"{mode.capitalize()} playlists on {image}")
         lidarr.stop()
     sys.exit(report.failed)

@@ -70,18 +70,19 @@ def main():
     report = Report(out, private=False)
     runtime = "net8.0" if ":3." in image else "net10.0"
     old_zip = next(pathlib.Path(zips).glob(f"*{runtime}.zip"))
-    for port, name, plugin_zip, check in (
-        (8686, f"Update v{old} to v{new}", old_zip, lambda lidarr: update(lidarr, old, new)),
-        (8687, f"New install of v{new}", None, lambda lidarr: fresh(lidarr, new)),
+    for name, plugin_zip, check in (
+        (f"Update v{old} to v{new}", old_zip, lambda lidarr: update(lidarr, old, new)),
+        (f"New install of v{new}", None, lambda lidarr: fresh(lidarr, new)),
     ):
-        lidarr = Lidarr(image, zips, None, port, real_github=True)
+        lidarr = Lidarr(image, zips, None, real_github=True)
 
         def step():
             lidarr.start(plugin_zip)
             return check(lidarr)
 
         try:
-            report.check(name, step)
+            if not report.check(name, step):
+                lidarr.print_problems()
         finally:
             lidarr.stop()
     report.save(f"Release v{new} on {image}")

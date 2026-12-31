@@ -31,7 +31,7 @@ class Lidarr:
         self.image, self.zips, self.min_lidarr, self.port = image, pathlib.Path(zips), min_lidarr, port
         self.real_github = real_github
         self.url = f"http://localhost:{port}"
-        self.id = f"e2e-{os.getpid()}-{port}"
+        self.id = f"e2e-{os.getpid()}"
         self.work = pathlib.Path(tempfile.mkdtemp())
         self.data = self.work / "github"
 
@@ -92,6 +92,10 @@ class Lidarr:
         """Everything Lidarr logged, trace level included."""
         files = sorted((self.work / "config/logs").glob("*.txt"))
         return sh("docker", "logs", self.id) + "".join(f.read_text(errors="replace") for f in files)
+
+    def print_problems(self):
+        errors = [line for line in self.log().splitlines() if re.search(r"\|(Warn|Error|Fatal)\||plugin", line, re.I)]
+        print("::group::Lidarr log (warnings and errors)", *errors[-80:], "::endgroup::", sep="\n")
 
     def _certificates(self):
         d = self.data
