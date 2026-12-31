@@ -66,3 +66,4 @@ runs:
       with:
         name: plugin
         path: _artifacts/*.zip
+        retention-days: 14

@@ -116,6 +116,7 @@ jobs:
         with:
           name: plugin
           path: released/*.zip
+          retention-days: 14
 
       - name: Get the submodules
         if: steps.pick.outputs.version
@@ -150,6 +151,7 @@ jobs:
           name: result-${{ matrix.lidarr.version }}
           path: result-*.json
           overwrite: true
+          retention-days: 14
 
   report:
     needs: [plugin, test]
